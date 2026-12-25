@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="hub">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SportsHub — Pistons, Lions, Man Utd, India Cricket &amp; SRH</title>
+  <meta name="description" content="Minimalist live sports hub for Detroit Pistons, Detroit Lions, Manchester United, India Men's Cricket, and Sunrisers Hyderabad." />
+  <meta name="theme-color" content="#090a0d" />
+  <link rel="manifest" href="/manifest.json?v=13" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=13" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=13" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=13" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-row">
+      <button class="brand" id="brandHome" aria-label="Go to SportsHub Home">
+        <img id="brandLogo" class="brand-logo" src="/sportshub-icon-192.png" alt="SportsHub" />
+        <span class="brand-name" id="brandName">SportsHub</span>
+      </button>
+
+      <nav class="team-switch" id="teamSwitch" aria-label="Teams">
+        <button class="ts-btn active" data-team="hub">All</button>
+        <button class="ts-btn" data-team="pistons">Pistons</button>
+        <button class="ts-btn" data-team="lions">Lions</button>
+        <button class="ts-btn" data-team="manutd">Man Utd</button>
+        <button class="ts-btn" data-team="india">India</button>
+        <button class="ts-btn" data-team="srh">SRH</button>
+      </nav>
+
+      <div class="header-meta">
+        <span class="live-status" id="liveStatus"><i class="dot"></i><span id="freshnessText">Live</span></span>
+        <button class="quiet-btn hidden" id="accentToggle" title="Switch team accent"></button>
+        <a class="quiet-btn" href="/guide" title="App walkthrough & open-source customization guide">Guide</a>
+        <button class="quiet-btn" id="widgetModalBtn" title="Android 2×2 Home Screen Widget">2×2 Widget</button>
+        <button class="icon-btn" id="refreshBtn" aria-label="Refresh data" title="Refresh live data">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <nav class="subnav hidden" id="subnav" aria-label="Team sections">
+      <div class="subnav-inner">
+        <button class="sub-tab active" data-tab="overview">Overview</button>
+        <button class="sub-tab" data-tab="games">Games</button>
+        <button class="sub-tab" data-tab="markets">Markets</button>
+        <button class="sub-tab" data-tab="stats" id="tabLabelStats">Stats</button>
+        <button class="sub-tab" data-tab="media">Media</button>
+        <button class="sub-tab" data-tab="buzz">Buzz</button>
+        <button class="sub-tab" data-tab="cap" id="tabLabelCap">Cap</button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container" id="appRoot"></main>
+
+  <!-- Minimalist Box Score / Match Modal -->
+  <div class="modal-backdrop hidden" id="boxModal" role="dialog" aria-modal="true">
+    <div class="modal-panel modal-wide">
+      <div class="modal-head">
+        <span id="boxModalTitle" class="modal-title">Match Summary</span>
+        <button class="icon-btn" data-close="boxModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="boxModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Minimalist Video Modal -->
+  <div class="modal-backdrop hidden" id="videoModal" role="dialog" aria-modal="true">
+    <div class="modal-panel modal-video">
+      <div class="modal-head">
+        <span id="videoModalTitle" class="modal-title">Highlight</span>
+        <button class="icon-btn" data-close="videoModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="videoModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Android 2x2 Home Screen Widget Studio Modal -->
+  <div class="modal-backdrop hidden" id="widgetModal" role="dialog" aria-modal="true">
+    <div class="modal-panel modal-widget">
+      <div class="modal-head">
+        <span class="modal-title">Android 2×2 Live Score Widget</span>
+        <button class="icon-btn" data-close="widgetModal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body" id="widgetModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Minimalist Sticky Podcast Audio Dock -->
+  <div class="audio-bar hidden" id="audioDock" role="region" aria-label="Podcast Player">
+    <div class="audio-inner">
+      <img id="audioArt" class="audio-art" src="" alt="" />
+      <div class="audio-info">
+        <div id="audioShow" class="audio-show"></div>
+        <div id="audioTitle" class="audio-title"></div>
+      </div>
+      <div class="audio-ctrls">
+        <button class="quiet-btn" id="audioBack15">-15s</button>
+        <button class="play-btn" id="audioPlayPause" aria-label="Play or pause">▶</button>
+        <button class="quiet-btn" id="audioFwd30">+30s</button>
+        <button class="quiet-btn" id="audioSpeed">1x</button>
+      </div>
+      <div class="audio-scrub">
+        <span id="audioCur" class="mono">0:00</span>
+        <input type="range" id="audioSeek" min="0" max="1000" value="0" aria-label="Seek" />
+        <span id="audioDur" class="mono">0:00</span>
+      </div>
+      <button class="icon-btn" id="audioClose" aria-label="Close player">✕</button>
+    </div>
+    <audio id="audioEl" preload="metadata"></audio>
+  </div>
+
+  <script src="/app.js?v=15"></script>
+  <script src="/teams.js?v=15"></script>
+</body>
+</html>

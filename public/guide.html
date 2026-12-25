@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="hub">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SportsHub — Walkthrough &amp; Open-Source Customization Guide</title>
+  <meta name="description" content="Interactive walkthrough of SportsHub and step-by-step guide to fork and customize it for your own NBA, NFL, Soccer, and Cricket teams using 100% free APIs." />
+  <meta name="theme-color" content="#090a0d" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=15" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=15" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
+  <style>
+    html { scroll-behavior: smooth; }
+    .guide-wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 96px; display: flex; flex-direction: column; gap: 24px; }
+    .guide-nav {
+      display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
+      padding: 2px 0;
+    }
+    .guide-nav::-webkit-scrollbar { display: none; }
+    .guide-nav a {
+      white-space: nowrap; font-size: 0.78rem; font-weight: 500; color: var(--muted);
+      padding: 6px 10px; border-radius: 7px; border: 1px solid transparent; transition: all 0.15s ease;
+    }
+    .guide-nav a:hover { color: var(--text); background: var(--surface); border-color: var(--border); }
+
+    .guide-hero {
+      background: linear-gradient(155deg, rgba(56, 189, 248, 0.08), var(--surface) 58%);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 28px 26px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+    .guide-hero-top { display: flex; align-items: center; gap: 14px; }
+    .guide-hero-icon {
+      width: 56px; height: 56px; border-radius: 14px; object-fit: cover;
+      border: 1px solid var(--border-strong); flex-shrink: 0;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .guide-h1 {
+      font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.45rem, 3.2vw, 2rem);
+      font-weight: 700; letter-spacing: -0.025em; margin: 0; line-height: 1.15;
+    }
+    .guide-lead { margin: 0; color: var(--muted); font-size: 0.94rem; line-height: 1.58; max-width: 68ch; }
+    .guide-cta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 9px 15px; border-radius: 8px; border: 1px solid var(--accent);
+      background: var(--accent-soft); color: var(--accent);
+      font-size: 0.83rem; font-weight: 600; text-decoration: none; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-primary:hover { background: var(--accent); color: #05080c; }
+
+    .section-eyebrow {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.68rem; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--accent); margin-bottom: 4px;
+    }
+    .guide-h2 {
+      font-family: 'Space Grotesk', sans-serif; font-size: 1.2rem; font-weight: 700;
+      letter-spacing: -0.02em; margin: 0;
+    }
+
+    .tour-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+    .tour-card {
+      background: var(--surface-subtle); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .tour-card-title { font-weight: 600; font-size: 0.88rem; display: flex; align-items: center; gap: 8px; }
+    .tour-card-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin: 0; }
+
+    .code-box {
+      position: relative;
+      background: #07080b;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--muted);
+    }
+    .code-box pre {
+      margin: 0; padding: 13px 14px; overflow-x: auto;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.76rem; line-height: 1.55;
+      color: #e5e7eb;
+    }
+    .copy-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      font-family: 'Inter', sans-serif; font-size: 0.7rem; font-weight: 500;
+      padding: 3px 9px; border-radius: 5px; cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .copy-btn.copied { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
+
+    .step-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; border-radius: 6px;
+      background: var(--accent-soft); color: var(--accent);
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700;
+      flex-shrink: 0;
+    }
+    .recipe-step {
+      display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border);
+    }
+    .recipe-step:last-child { border-bottom: 0; padding-bottom: 0; }
+    .recipe-step-body { min-width: 0; flex: 1; }
+    .recipe-step-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+    .recipe-step-note { font-size: 0.8rem; color: var(--muted); line-height: 1.5; margin: 0; }
+
+    .file-row {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+      padding: 9px 2px; border-bottom: 1px solid var(--border); font-size: 0.8rem;
+    }
+    .file-row:last-child { border-bottom: 0; }
+    .file-path { font-family: 'JetBrains Mono', monospace; color: var(--accent); font-size: 0.76rem; flex-shrink: 0; }
+    .file-desc { color: var(--muted); text-align: right; }
+
+    .pill-inline {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.73rem;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border);
+      padding: 1px 6px; border-radius: 4px; color: var(--text);
+    }
+
+    .guide-footer {
+      text-align: center; padding-top: 12px; border-top: 1px solid var(--border);
+      color: var(--dim); font-size: 0.78rem; display: flex; flex-direction: column; gap: 8px; align-items: center;
+    }
+
+    @media (max-width: 680px) {
+      .guide-nav { order: 3; flex: 1 0 100%; width: 100%; }
+      .guide-wrap { padding: 16px 12px 72px; gap: 16px; }
+      .guide-hero { padding: 18px 16px; }
+      .guide-hero-icon { width: 46px; height: 46px; border-radius: 11px; }
+      .tour-grid { grid-template-columns: 1fr; }
+      .file-row { flex-direction: column; gap: 3px; }
+      .file-desc { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-row">
+      <a class="brand" href="/" aria-label="Back to SportsHub">
+        <img class="brand-logo" src="/sportshub-icon-192.png" alt="SportsHub" />
+        <span class="brand-name">SportsHub</span>
+        <span class="tag tag-accent">Guide</span>
+      </a>
+
+      <nav class="guide-nav" aria-label="Guide sections">
+        <a href="#tour">App Tour</a>
+        <a href="#architecture">Free APIs</a>
+        <a href="#customize">Swap Your Teams</a>
+        <a href="#files">Codebase</a>
+        <a href="#deploy">Run &amp; Deploy</a>
+      </nav>
+
+      <div class="header-meta">
+        <a class="btn-primary" href="/" style="padding:6px 12px;font-size:0.78rem;">Open App →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="guide-wrap">
+    <!-- HERO -->
+    <section class="guide-hero">
+      <div class="guide-hero-top">
+        <img class="guide-hero-icon" src="/sportshub-icon-192.png" alt="SportsHub Icon" />
+        <div>
+          <div class="section-eyebrow">Open-Source Walkthrough &amp; Fork Guide</div>
+          <h1 class="guide-h1">Your own multi-sport command center — zero logins, zero paid API keys.</h1>
+        </div>
+      </div>
+      <p class="guide-lead">
+        <strong>SportsHub</strong> brings live scores, full in-app box scores &amp; cricket scorecards, sportsbook line movement, Polymarket futures, highlights, podcasts with timestamp chapter jumps, Reddit buzz, and direct Watch app links into one minimalist mobile-first web app. Fork it and swap in <em>your</em> favorite teams in minutes.
+      </p>
+      <div class="guide-cta-row">
+        <a class="btn-primary" href="/">Explore Live App →</a>
+        <a class="quiet-btn" href="https://github.com/akolli/sportshub" target="_blank" rel="noopener">GitHub Repo ↗</a>
+        <a class="quiet-btn" href="#customize">Customize for Your Teams ↓</a>
+        <a class="quiet-btn" href="/widget" target="_blank" rel="noopener">Preview 2×2 Widget ↗</a>
+      </div>
+      <div class="metrics-row" style="margin-top:4px;">
+        <div class="metric">
+          <div class="metric-label">Leagues Supported</div>
+          <div class="metric-val accent">4</div>
+          <div class="metric-sub">NBA · NFL · Soccer · Cricket</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Paid API Keys</div>
+          <div class="metric-val pos-val">$0</div>
+          <div class="metric-sub">100% public feeds &amp; RSS</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Build Toolchain</div>
+          <div class="metric-val">Zero</div>
+          <div class="metric-sub">Node.js + Vanilla JS/CSS</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Mobile Ready</div>
+          <div class="metric-val">PWA</div>
+          <div class="metric-sub">Installable + 2×2 Widget</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. INTERACTIVE APP TOUR -->
+    <section class="panel" id="tour">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">01 · For New Users</div>
+          <h2 class="guide-h2">Interactive App Tour</h2>
+        </div>
+        <div class="seg-bar" id="tourTabs" role="tablist">
+          <button class="seg-btn active" data-tour="hub" onclick="setTour('hub')">All Teams Hub</button>
+          <button class="seg-btn" data-tour="tabs" onclick="setTour('tabs')">7 Team Tabs</button>
+          <button class="seg-btn" data-tour="watch" onclick="setTour('watch')">Scorecards &amp; Watch</button>
+          <button class="seg-btn" data-tour="widget" onclick="setTour('widget')">2×2 Widget</button>
+        </div>
+      </div>
+      <div id="tourContent"></div>
+    </section>
+
+    <!-- 2. FREE DATA SOURCES & ARCHITECTURE -->
+    <section class="panel" id="architecture">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">02 · Under the Hood</div>
+          <h2 class="guide-h2">100% Free Data Sources &amp; Snappy Caching</h2>
+        </div>
+        <span class="tag tag-win">No API Keys Required</span>
+      </div>
+      <p class="recipe-step-note" style="margin-bottom:14px;">
+        Every live score, scorecard, podcast, highlight, and headline is fetched server-side by <span class="pill-inline">server.js</span> from public endpoints, cached in RAM + browser <span class="pill-inline">localStorage</span> (with optional Firestore persistence for odds history &amp; cold-start snapshots), and guarded so upstream timeouts never overwrite good cached data.
+      </p>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Free Upstream Source</th>
+              <th>Module</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>NBA, NFL &amp; Soccer Scores, Schedules, Standings, Box Scores</strong></td>
+              <td class="muted">ESPN Public Site API (<span class="pill-inline">site.api.espn.com</span>)</td>
+              <td class="mono dim">lib/espn.js · lionsEspn.js · manutd.js</td>
+            </tr>
+            <tr>
+              <td><strong>Cricket Live Scores, Results &amp; Full Scorecards</strong></td>
+              <td class="muted">Cricbuzz SSR JSON (team results, schedule &amp; ball-by-ball scorecard)</td>
+              <td class="mono dim">lib/cricket.js</td>
+            </tr>
+            <tr>
+              <td><strong>Betting Lines &amp; Prediction Markets</strong></td>
+              <td class="muted">ESPN Sportsbook Odds + Polymarket Gamma API</td>
+              <td class="mono dim">lib/markets.js · lionsMarkets.js</td>
+            </tr>
+            <tr>
+              <td><strong>Video Highlights</strong></td>
+              <td class="muted">YouTube Search JSON + Official Channel RSS (spam/25m+ filtered)</td>
+              <td class="mono dim">lib/feeds.js · lionsFeeds.js · cricket.js</td>
+            </tr>
+            <tr>
+              <td><strong>Podcasts + Timestamp Jumps</strong></td>
+              <td class="muted">Apple iTunes Lookup API + Live RSS Feeds (in-app HTML5 audio dock)</td>
+              <td class="mono dim">lib/feeds.js · manutd.js · cricket.js</td>
+            </tr>
+            <tr>
+              <td><strong>Beat News &amp; Fan Buzz</strong></td>
+              <td class="muted">Google News RSS, Beat Outlet RSS &amp; Reddit JSON/RSS</td>
+              <td class="mono dim">lib/feeds.js · hub.js · cricket.js</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. INTERACTIVE SWAP-YOUR-TEAMS CUSTOMIZATION GUIDE -->
+    <section class="panel" id="customize">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">03 · Fork &amp; Personalize</div>
+          <h2 class="guide-h2">How to Swap in Your Own Teams</h2>
+        </div>
+        <div class="seg-bar" id="sportTabs">
+          <button class="seg-btn active" data-sport="nba" onclick="setSport('nba')">NBA</button>
+          <button class="seg-btn" data-sport="nfl" onclick="setSport('nfl')">NFL</button>
+          <button class="seg-btn" data-sport="soccer" onclick="setSport('soccer')">Soccer</button>
+          <button class="seg-btn" data-sport="cricket" onclick="setSport('cricket')">Cricket</button>
+        </div>
+      </div>
+
+      <div id="sportRecipe"></div>
+
+      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+        <div class="recipe-step-title">Global Branding, Colors &amp; App Icon</div>
+        <p class="recipe-step-note">
+          Once your team IDs are swapped, make the app unmistakably yours in three tiny edits:
+        </p>
+        <div class="tour-grid" style="margin-top:10px;">
+          <div class="tour-card">
+            <div class="tour-card-title">1. App Name &amp; Home Screen Icon</div>
+            <p class="tour-card-desc">Replace <span class="pill-inline">public/sportshub-icon-192.png</span> &amp; <span class="pill-inline">512.png</span>, and update <span class="pill-inline">name</span> / <span class="pill-inline">short_name</span> in <span class="pill-inline">public/manifest.json</span> and <span class="pill-inline">public/index.html</span>.</p>
+          </div>
+          <div class="tour-card">
+            <div class="tour-card-title">2. Team Accent Themes</div>
+            <p class="tour-card-desc">Edit the <span class="pill-inline">[data-theme="..."]</span> CSS variables at the top of <span class="pill-inline">public/styles.css</span> to match your teams' exact primary colors.</p>
+          </div>
+          <div class="tour-card">
+            <div class="tour-card-title">3. Team Switcher &amp; Labels</div>
+            <p class="tour-card-desc">Update <span class="pill-inline">TEAM_META</span> in <span class="pill-inline">public/app.js</span> and the 5 pill buttons inside <span class="pill-inline">#teamSwitch</span> in <span class="pill-inline">public/index.html</span>.</p>
+          </div>
+          <div class="tour-card">
+            <div class="tour-card-title">4. Local Watch App Links</div>
+            <p class="tour-card-desc">Adjust <span class="pill-inline">getUsWatchInfo()</span> in <span class="pill-inline">public/app.js</span> if you live outside the USA (e.g., Sky Sports, TNT Sports, JioHotstar, Kayo).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CODEBASE MAP -->
+    <section class="panel" id="files">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">04 · Repository Layout</div>
+          <h2 class="guide-h2">Codebase Map</h2>
+        </div>
+        <span class="panel-sub">Plain Node.js + Express + Vanilla ES6</span>
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Backend &amp; Data Engines</div>
+          <div class="file-row"><span class="file-path">server.js</span><span class="file-desc">Express API routes, SWR cache &amp; static serving</span></div>
+          <div class="file-row"><span class="file-path">lib/hub.js</span><span class="file-desc">Unified 5-team Hub calendar, results &amp; headlines</span></div>
+          <div class="file-row"><span class="file-path">lib/espn.js</span><span class="file-desc">NBA team, scoreboard, schedule, box scores &amp; roster</span></div>
+          <div class="file-row"><span class="file-path">lib/lionsEspn.js</span><span class="file-desc">NFL team, scoreboard, schedule, box scores &amp; stats</span></div>
+          <div class="file-row"><span class="file-path">lib/manutd.js</span><span class="file-desc">Soccer (EPL/UCL/FA Cup) fixtures, stats &amp; feeds</span></div>
+          <div class="file-row"><span class="file-path">lib/cricket.js</span><span class="file-desc">Cricbuzz live matches, scorecards &amp; cricket feeds</span></div>
+          <div class="file-row"><span class="file-path">lib/markets.js</span><span class="file-desc">Sportsbook line snapshots &amp; Polymarket futures</span></div>
+          <div class="file-row"><span class="file-path">lib/feeds.js</span><span class="file-desc">YouTube, Apple Podcasts RSS &amp; Reddit scrapers</span></div>
+          <div class="file-row"><span class="file-path">lib/firestore.js</span><span class="file-desc">Optional Firestore persistence (graceful RAM fallback)</span></div>
+        </div>
+        <div>
+          <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Frontend &amp; Widget</div>
+          <div class="file-row"><span class="file-path">public/index.html</span><span class="file-desc">App shell, team switcher, modals &amp; audio dock</span></div>
+          <div class="file-row"><span class="file-path">public/styles.css</span><span class="file-desc">Minimalist dark theme, team accents &amp; mobile layout</span></div>
+          <div class="file-row"><span class="file-path">public/app.js</span><span class="file-desc">Router, Hub, NBA, NFL, charts, scorecards &amp; Watch links</span></div>
+          <div class="file-row"><span class="file-path">public/teams.js</span><span class="file-desc">Soccer &amp; Cricket 7-tab renderers + XI builders</span></div>
+          <div class="file-row"><span class="file-path">public/widget.html</span><span class="file-desc">2×2 scrollable Android home-screen live widget</span></div>
+          <div class="file-row"><span class="file-path">public/guide.html</span><span class="file-desc">This interactive walkthrough &amp; customization guide</span></div>
+          <div class="file-row"><span class="file-path">public/manifest.json</span><span class="file-desc">PWA manifest &amp; 192/512 home-screen icons</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. RUN LOCALLY & DEPLOY -->
+    <section class="panel" id="deploy">
+      <div class="panel-head">
+        <div>
+          <div class="section-eyebrow">05 · Quick Start</div>
+          <h2 class="guide-h2">Run Locally &amp; Deploy Your Own Fork</h2>
+        </div>
+        <span class="tag">Node.js 20+</span>
+      </div>
+
+      <div class="recipe-step">
+        <span class="step-badge">1</span>
+        <div class="recipe-step-body">
+          <div class="recipe-step-title">Run locally in 10 seconds (no database setup required)</div>
+          <p class="recipe-step-note">Firestore is 100% optional. Without credentials, SportsHub automatically runs in pure in-memory mode with all live feeds working out of the box.</p>
+          <div class="code-box">
+            <div class="code-head"><span>Terminal</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+            <pre>git clone https://github.com/akolli/sportshub.git
+cd sportshub
+npm install
+npm start
+# Open http://localhost:8080</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="recipe-step">
+        <span class="step-badge">2</span>
+        <div class="recipe-step-body">
+          <div class="recipe-step-title">Deploy live to Google Cloud Run (free tier friendly)</div>
+          <p class="recipe-step-note">Deploys directly from source with zero Dockerfile needed, and you can map a free <span class="pill-inline">&lt;your-name&gt;.cloud.run</span> URL.</p>
+          <div class="code-box">
+            <div class="code-head"><span>Google Cloud CLI</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+            <pre>gcloud run deploy my-sportshub \
+  --source . \
+  --region us-west2 \
+  --allow-unauthenticated</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="recipe-step">
+        <span class="step-badge">3</span>
+        <div class="recipe-step-body">
+          <div class="recipe-step-title">Install on your phone + add the 2×2 Live Widget</div>
+          <p class="recipe-step-note">
+            Open your deployed URL in Chrome on Android (or Safari on iOS) and tap <strong>Add to Home Screen</strong> for a full-screen app with your custom icon. For a live 2×2 scrollable home-screen widget on Android, tap <strong>2×2 Widget</strong> in the app header for copy-paste Web Widget / KWGT setup.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="guide-footer">
+      <div>Built to be fast, open, and easy to fork for any fan's favorite teams.</div>
+      <div class="guide-cta-row">
+        <a class="btn-primary" href="/">Back to SportsHub →</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const TOUR_DATA = {
+      hub: {
+        summary: 'The All Teams Hub gives you a single above-the-fold pulse across all 5 teams the moment you open SportsHub.',
+        cards: [
+          ['5 Live Team Cards', 'Each card shows live scores or a live countdown to tipoff/kickoff/first ball. Tap any card to jump into that team\'s full 7-tab corner.'],
+          ['Matches (Upcoming / Recent)', 'Toggle instantly between your combined chronological schedule and recently finished games across all 5 teams.'],
+          ['1-Tap Scorecards from the Hub', 'Tap any completed or live match in Recent to open the full NBA/NFL/Soccer box score or Cricket batting & bowling scorecard right in place.'],
+          ['Unified Headlines Filter', 'Filter breaking team news by All, Pistons, Lions, Man Utd, India, or SRH without leaving the home screen.']
+        ]
+      },
+      tabs: {
+        summary: 'Every team shares the exact same minimalist 7-tab layout so switching sports feels effortless.',
+        cards: [
+          ['Overview & Games', 'Hero matchup card with countdown or live score, Last Match strip, Recent/Upcoming toggle, and full league standings/tables right underneath.'],
+          ['Markets', 'Live sportsbook spread, total, and moneyline progression charts tracked over time, paired with Polymarket futures & sparklines.'],
+          ['Stats / Squad & Cap', 'Sortable player stat tables (NBA advanced stats, NFL categories, Soccer squad, Cricket Playing XI / Impact XII builders) plus salary cap / wage / purse simulators.'],
+          ['Media & Buzz', 'Filtered YouTube match & player highlights, dedicated + national podcasts with clickable timestamp jumps in a sticky audio dock, and Reddit + beat reporter feeds.']
+        ]
+      },
+      watch: {
+        summary: 'Never hunt for which app or channel has the game again — built for one-tap viewing.',
+        cards: [
+          ['In-App Cricket Scorecards', 'India Men\'s Cricket & SRH matches open a full mobile scorecard modal with Innings switchers, Batting, Bowling, Extras, Fall of Wickets, and Player of the Match.'],
+          ['In-App NBA, NFL & Soccer Box Scores', 'Sticky player columns scroll horizontally inside the modal so wide stat tables never break mobile layout.'],
+          ['Native App Deep Links (USA)', 'Tap ▶ NBA App ↗, ▶ Peacock ↗, ▶ Cricbuzz ↗, ▶ ESPN ↗, ▶ FOX Sports ↗, or ▶ Paramount+ ↗ on Android to jump directly into your installed streaming app.'],
+          ['No Unrelated Clutter', 'Cricket views are strictly scoped to India Men\'s Cricket and SRH — no random domestic/world matches crowding your screen.']
+        ]
+      },
+      widget: {
+        summary: 'Keep ongoing scores pinned right on your Android home screen in a crisp 2×2 scrollable tile.',
+        cards: [
+          ['Live-First Auto Sorting', 'Ongoing LIVE matches automatically float to the top of the 2×2 widget, refreshing every 25 seconds.'],
+          ['Card Snap or Compact List', 'Swipe vertically one team per card, or switch to List mode to see all 5 teams at a glance inside a 2×2 square.'],
+          ['Transparent Glass Mode', 'Add ?bg=transparent to blend cleanly over your phone wallpaper, or ?liveOnly=1 to show only active games.'],
+          ['1-Tap Deep Link', 'Tapping any team inside the widget opens SportsHub directly to that team\'s page.']
+        ]
+      }
+    };
+
+    const SPORT_RECIPES = {
+      nba: {
+        intro: 'Swap Detroit Pistons to any of the 30 NBA teams (e.g. Lakers = 13, Celtics = 2, Warriors = 9, Knicks = 18).',
+        steps: [
+          {
+            title: '1. Find your team\'s ESPN NBA ID & swap constants',
+            note: 'Look up your team ID at site.api.espn.com/apis/site/v2/sports/basketball/nba/teams, then update lib/espn.js:',
+            file: 'lib/espn.js',
+            code: `const PISTONS_ID = '13';   // e.g. 13 = Los Angeles Lakers\nconst PISTONS_ABBR = 'LAL';`
+          },
+          {
+            title: '2. Update keywords, podcasts (Apple IDs) & subreddit',
+            note: 'Swap team/player highlight filters, Apple Podcasts collection IDs (from any podcasts.apple.com URL), and the subreddit name in lib/feeds.js:',
+            file: 'lib/feeds.js',
+            code: `const PISTONS_KEYWORDS = ['lakers', 'lebron', 'anthony davis', 'jj redick'];\nconst PODCAST_SHOWS = [\n  { appleId: '1142079807', name: 'Locked On Lakers', hosts: 'Anthony & Andy', type: 'pistons' }\n];\n// And update fetchRedditSub('lakers') in fetchPistonsSocials()`
+          },
+          {
+            title: '3. Update team label, logo & optional salary cap table',
+            note: 'Update TEAM_META.pistons in public/app.js (logo URL uses the team abbr, e.g. /nba/500/lal.png) and edit lib/capData.js for your roster payroll.',
+            file: 'public/app.js',
+            code: `pistons: { name: 'Lakers', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png', statsLabel: 'Stats', capLabel: 'Cap' }`
+          }
+        ]
+      },
+      nfl: {
+        intro: 'Swap Detroit Lions to any of the 32 NFL teams (e.g. Bears = 3, Packers = 9, Chiefs = 12, 49ers = 25).',
+        steps: [
+          {
+            title: '1. Swap the ESPN NFL team ID & abbreviation',
+            note: 'Find any NFL team ID at site.api.espn.com/apis/site/v2/sports/football/nfl/teams and update lib/lionsEspn.js:',
+            file: 'lib/lionsEspn.js',
+            code: `const LIONS_ID = '25';   // e.g. 25 = San Francisco 49ers\nconst LIONS_ABBR = 'SF';`
+          },
+          {
+            title: '2. Update NFL podcasts, beat writers & subreddit',
+            note: 'Replace keywords, Apple Podcast IDs, Google News queries, and r/detroitlions in lib/lionsFeeds.js:',
+            file: 'lib/lionsFeeds.js',
+            code: `const LIONS_KEYWORDS = ['49ers', 'niners', 'brock purdy', 'kyle shanahan'];\n// Swap r/detroitlions -> r/49ers in fetchLionsSocials()`
+          },
+          {
+            title: '3. Update logo, markets filter & cap table',
+            note: 'Update TEAM_META.lions in public/app.js, Polymarket team keywords in lib/lionsMarkets.js, and contracts in lib/lionsCapData.js.',
+            file: 'public/app.js',
+            code: `lions: { name: '49ers', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png', statsLabel: 'Stats', capLabel: 'Cap' }`
+          }
+        ]
+      },
+      soccer: {
+        intro: 'Swap Manchester United to any Premier League, La Liga, Serie A, Bundesliga, or MLS club (e.g. Arsenal = 359, Liverpool = 364, Real Madrid = 86).',
+        steps: [
+          {
+            title: '1. Change the ESPN Soccer club ID & league slugs',
+            note: 'Update MAN_UTD_ID and the leagues array (eng.1, esp.1, ita.1, ger.1, usa.1, uefa.champions) in lib/manutd.js and lib/hub.js:',
+            file: 'lib/manutd.js',
+            code: `const MAN_UTD_ID = '359'; // e.g. 359 = Arsenal\nconst leagues = [\n  { slug: 'eng.1', label: 'Premier League' },\n  { slug: 'uefa.champions', label: 'Champions League' }\n];`
+          },
+          {
+            title: '2. Update club keywords, podcasts & subreddit',
+            note: 'Replace MUFC_KEYWORDS, MUFC_PODCASTS, Guardian RSS URL, and r/reddevils in lib/manutd.js:',
+            file: 'lib/manutd.js',
+            code: `const MUFC_KEYWORDS = ['arsenal', 'gunners', 'arteta', 'saka', 'odegaard'];\n// Guardian RSS: https://www.theguardian.com/football/arsenal/rss\n// Subreddit: r/Gunners`
+          },
+          {
+            title: '3. Update crest & wage table',
+            note: 'Update TEAM_META.manutd in public/app.js (/soccer/500/359.png) and MANUTD_WAGES_2026_27 in lib/manutd.js.',
+            file: 'public/app.js',
+            code: `manutd: { name: 'Arsenal', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/359.png', statsLabel: 'Squad', capLabel: 'Wages' }`
+          }
+        ]
+      },
+      cricket: {
+        intro: 'Swap India or Sunrisers Hyderabad to any International side or IPL franchise using Cricbuzz team slugs & IDs (e.g. Australia = australia/4, RCB = royal-challengers-bengaluru/59, CSK = chennai-super-kings/58, MI = mumbai-indians/62).',
+        steps: [
+          {
+            title: '1. Swap Cricbuzz team slug & numeric ID',
+            note: 'Open any team page on cricbuzz.com/cricket-team/<slug>/<id> to grab its slug and ID, then update lib/cricket.js:',
+            file: 'lib/cricket.js',
+            code: `// International team (e.g. India = 'india', 2 | Australia = 'australia', 4)\nconst cb = await fetchCricbuzzTeamMatches('india', 2, 'T20I');\n\n// IPL franchise (e.g. SRH = 'sunrisers-hyderabad', 255 | CSK = 'chennai-super-kings', 58)\nconst cb = await fetchCricbuzzTeamMatches('chennai-super-kings', 58, 'IPL');`
+          },
+          {
+            title: '2. Update keywords, subreddit & squad table',
+            note: 'Edit INDIA_KEYWORDS / SRH_KEYWORDS, swap the subreddit in fetchIndiaSocials() / fetchSrhSocials(), and customize the squad/purse objects in lib/cricket.js.',
+            file: 'lib/cricket.js',
+            code: `const SRH_KEYWORDS = ['csk', 'chennai super kings', 'ruturaj', 'dhoni', 'ipl'];\n// Subreddit: fetchRedditSub('csk')`
+          },
+          {
+            title: '3. Live Scorecards & Cricbuzz Deep Links work automatically',
+            note: 'Because every match carries its Cricbuzz matchId, both the in-app batting/bowling Scorecard modal (/api/cricket/scorecard/:matchId) and the ▶ Cricbuzz ↗ app link work out of the box for any team you choose.',
+            file: 'server.js',
+            code: `// Already wired for ANY cricket matchId:\nGET /api/cricket/scorecard/:matchId`
+          }
+        ]
+      }
+    };
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function setTour(key) {
+      document.querySelectorAll('#tourTabs .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.tour === key));
+      const d = TOUR_DATA[key] || TOUR_DATA.hub;
+      document.getElementById('tourContent').innerHTML = `
+        <p class="recipe-step-note">${esc(d.summary)}</p>
+        <div class="tour-grid">
+          ${d.cards.map(([t, desc], i) => `
+            <div class="tour-card">
+              <div class="tour-card-title"><span class="step-badge">${i + 1}</span><span>${esc(t)}</span></div>
+              <p class="tour-card-desc">${esc(desc)}</p>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function setSport(key) {
+      document.querySelectorAll('#sportTabs .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.sport === key));
+      const r = SPORT_RECIPES[key] || SPORT_RECIPES.nba;
+      document.getElementById('sportRecipe').innerHTML = `
+        <p class="recipe-step-note" style="margin-bottom:6px;">${esc(r.intro)}</p>
+        ${r.steps.map((st, idx) => `
+          <div class="recipe-step">
+            <span class="step-badge">${idx + 1}</span>
+            <div class="recipe-step-body">
+              <div class="recipe-step-title">${esc(st.title.replace(/^\d+\.\s*/, ''))}</div>
+              <p class="recipe-step-note">${esc(st.note)}</p>
+              <div class="code-box">
+                <div class="code-head"><span>${esc(st.file)}</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+                <pre>${esc(st.code)}</pre>
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      `;
+    }
+
+    function copyCode(btn) {
+      const pre = btn.closest('.code-box')?.querySelector('pre');
+      if (!pre) return;
+      navigator.clipboard?.writeText(pre.textContent || '').then(() => {
+        btn.textContent = 'Copied ✓';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+      }).catch(() => {});
+    }
+
+    window.setTour = setTour;
+    window.setSport = setSport;
+    window.copyCode = copyCode;
+
+    setTour('hub');
+    setSport('nba');
+  </script>
+</body>
+</html>

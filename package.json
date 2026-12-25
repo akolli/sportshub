@@ -1,0 +1,19 @@
+{
+  "name": "sportshub",
+  "version": "1.0.0",
+  "description": "SportsHub — live scores, scorecards, betting markets, stats, highlights, podcasts & news for Pistons, Lions, Man Utd, India Cricket & SRH.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "compression": "^1.8.0",
+    "express": "^4.21.2",
+    "fast-xml-parser": "^4.5.1",
+    "firebase-admin": "^13.2.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

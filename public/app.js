@@ -1,0 +1,1733 @@
+// SportsHub — Minimalist Multi-Team Sports Hub Core (All Teams Hub + Pistons + Lions + Shared Charts/Modals/Audio)
+
+const APP = {
+  team: 'hub', // hub | pistons | lions | manutd | india | srh
+  tab: 'overview', // overview | games | markets | stats | media | buzz | cap
+  pistonsAccent: localStorage.getItem('pc_accent') || 'pistons-teal',
+  lionsAccent: localStorage.getItem('lc_accent') || 'lions-honolulu',
+  cache: {},
+  ui: {
+    hubSchedMode: 'upcoming', // upcoming | recent
+    gamesMode: 'recent', // recent | upcoming
+    hubNewsFilter: 'all',
+    conf: 'east', // NBA east/west, NFL nfc/afc
+    marketGameId: null,
+    marketMetric: 'spread',
+    pistonsStatMode: 'perGame',
+    pistonsSortKey: 'pts',
+    pistonsSortDir: 'desc',
+    lionsStatCat: 'passing',
+    mediaMode: 'videos', // videos | podcasts
+    videoCat: 'all',
+    videoPlayer: '',
+    buzzMode: 'news', // news | reddit | rumors
+    redditCat: 'all',
+    search: '',
+    calcSelected: new Set(),
+    indiaFormat: 'ALL',
+    indiaXi: new Set(['Shubman Gill', 'Yashasvi Jaiswal', 'Rishabh Pant', 'Suryakumar Yadav', 'Hardik Pandya', 'Ravindra Jadeja', 'Axar Patel', 'Jasprit Bumrah', 'Mohammed Siraj', 'Kuldeep Yadav', 'Arshdeep Singh']),
+    srhXii: new Set(['Abhishek Sharma', 'Ishan Kishan', 'Rachin Ravindra', 'Heinrich Klaasen', 'Nitish Kumar Reddy', 'Shimron Hetmyer', 'Aniket Verma', 'Pat Cummins (c)', 'Bailapudi Yeswanth', 'T. Natarajan', 'Khaleel Ahmed', 'Harsh Dubey'])
+  },
+  lastSync: null,
+  countdownTimer: null
+};
+
+const TEAM_META = {
+  hub: { name: 'SportsHub', logo: '/sportshub-icon-192.png', statsLabel: 'Stats', capLabel: 'Cap' },
+  pistons: { name: 'Pistons', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
+  lions: { name: 'Lions', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
+  manutd: { name: 'Man Utd', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/360.png', statsLabel: 'Squad', capLabel: 'Wages' },
+  india: { name: 'India', logo: 'https://a.espncdn.com/i/teamlogos/cricket/500/6.png', statsLabel: 'Squad', capLabel: 'Contracts' },
+  srh: { name: 'Sunrisers', logo: '/srh-logo.svg', statsLabel: 'Squad', capLabel: 'Purse' }
+};
+
+// ---------- Utilities ----------
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function fmtMoney(n, sym = '$') {
+  if (!n || n <= 0) return '—';
+  if (n >= 1e6) return `${sym}${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `${sym}${Math.round(n / 1e3)}K`;
+  return `${sym}${Math.round(Number(n)).toLocaleString()}`;
+}
+function fmtSpread(v) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+  const n = Number(v);
+  return n === 0 ? 'PK' : (n > 0 ? `+${n}` : `${n}`);
+}
+function fmtMl(v) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+  const n = Number(v);
+  return n > 0 ? `+${n}` : `${n}`;
+}
+function fmtProvider(name) {
+  return String(name || '').replace(/\bDraft\s+Kings\b/gi, 'DraftKings').trim();
+}
+function crestHtml(src, size = 'sm', extraStyle = '') {
+  if (!src) return '';
+  return `<span class="crest-chip crest-chip-${size}"${extraStyle ? ` style="${extraStyle}"` : ''}><img src="${esc(src)}" alt="" loading="lazy"/></span>`;
+}
+const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
+
+function toAndroidIntent(webUrl, pkg) {
+  if (!IS_ANDROID || !pkg) return webUrl;
+  const clean = String(webUrl || '').replace(/^https?:\/\//i, '');
+  return `intent://${clean}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+}
+
+function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
+  const list = Array.isArray(broadcastRaw) ? broadcastRaw : [broadcastRaw];
+  const raw = list.filter(Boolean).join(' / ').trim();
+  const s = raw.toLowerCase();
+  const comp = String(competition || '').toLowerCase();
+  const cleanMatchId = String(matchId || '').replace(/[^0-9]/g, '');
+
+  // Cricket (India & SRH): open directly in the Cricbuzz app (Willow by Cricbuzz in USA) to the exact match
+  if (s.includes('cricbuzz') || s.includes('willow') || teamKey === 'india' || teamKey === 'srh') {
+    const webUrl = cleanMatchId
+      ? `https://www.cricbuzz.com/live-cricket-scores/${cleanMatchId}`
+      : 'https://www.cricbuzz.com/cricket-match/live-scores';
+    return { label: 'Cricbuzz', url: toAndroidIntent(webUrl, 'com.cricbuzz.android'), isApp: IS_ANDROID };
+  }
+
+  // Peacock / NBC: always use /watch/sports (signed-in player) + Peacock Android app package, never /sports/premier-league signup page
+  if (s.includes('peacock') || s.includes('nbc')) {
+    const webUrl = 'https://www.peacocktv.com/watch/sports';
+    return { label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock', url: toAndroidIntent(webUrl, 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
+  }
+  if (s.includes('usa net') || s === 'usa' || /\busa\b/.test(s)) {
+    const webUrl = 'https://www.usanetwork.com/live';
+    return { label: 'USA Network', url: webUrl, isApp: false };
+  }
+  if (s.includes('prime') || s.includes('amazon')) {
+    const webUrl = 'https://www.amazon.com/gp/video/sports';
+    return { label: 'Prime Video', url: toAndroidIntent(webUrl, 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
+  }
+  if (s.includes('netflix')) {
+    return { label: 'Netflix', url: toAndroidIntent('https://www.netflix.com/', 'com.netflix.mediaclient'), isApp: IS_ANDROID };
+  }
+  if (s.includes('paramount') || /\bcbs\b/.test(s)) {
+    const webUrl = 'https://www.paramountplus.com/live-tv/stream/';
+    return { label: s.includes('cbs') ? 'CBS / Paramount+' : 'Paramount+', url: toAndroidIntent(webUrl, 'com.cbs.app'), isApp: IS_ANDROID };
+  }
+  if (s.includes('espn') || /\babc\b/.test(s)) {
+    const webUrl = 'https://www.espn.com/watch/';
+    const lbl = s.includes('espn+') || s.includes('espn plus') ? 'ESPN+' : (s.includes('abc') ? 'ABC / ESPN' : 'ESPN');
+    return { label: lbl, url: toAndroidIntent(webUrl, 'com.espn.score_center'), isApp: IS_ANDROID };
+  }
+  if (s.includes('fox') || s.includes('fs1')) {
+    const webUrl = 'https://www.foxsports.com/live';
+    return { label: s.includes('fs1') ? 'FS1' : 'FOX Sports', url: toAndroidIntent(webUrl, 'com.foxsports.android'), isApp: IS_ANDROID };
+  }
+  if (s.includes('nfl net') || s.includes('nfl+')) {
+    const webUrl = 'https://www.nfl.com/plus/games';
+    return { label: 'NFL App', url: toAndroidIntent(webUrl, 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
+  }
+  if (s.includes('tnt') || s.includes('tbs') || s.includes('trutv') || /\bmax\b/.test(s)) {
+    return { label: 'Max / TNT', url: 'https://play.max.com/sports', isApp: false };
+  }
+  // NBA App (League Pass, NBA TV, regional Pistons games): open NBA app directly to /games (never /league-pass-stream signup page)
+  if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || teamKey === 'pistons') {
+    const webUrl = 'https://www.nba.com/games';
+    const lbl = s.includes('nba tv') || s.includes('nbatv') ? 'NBA TV' : 'NBA App';
+    return { label: lbl, url: toAndroidIntent(webUrl, 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
+  }
+
+  // Smart USA competition-based fallbacks when broadcaster is not listed yet
+  if (teamKey === 'manutd') {
+    if (comp.includes('champions') || comp.includes('europa') || comp.includes('ucl')) {
+      return { label: 'Paramount+', url: toAndroidIntent('https://www.paramountplus.com/live-tv/stream/', 'com.cbs.app'), isApp: IS_ANDROID };
+    }
+    if (comp.includes('fa cup') || comp.includes('carabao') || comp.includes('efl')) {
+      return { label: 'ESPN+', url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID };
+    }
+    return { label: 'Peacock', url: toAndroidIntent('https://www.peacocktv.com/watch/sports', 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
+  }
+  if (teamKey === 'lions') {
+    return { label: raw || 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
+  }
+  return raw ? { label: raw, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID } : null;
+}
+function watchPillHtml(broadcastRaw, teamKey = '', competition = '', matchId = '') {
+  const info = getUsWatchInfo(broadcastRaw, teamKey, competition, matchId);
+  if (!info) return '';
+  const targetAttr = info.isApp ? '' : ' target="_blank" rel="noopener"';
+  return `<a class="watch-pill" href="${esc(info.url)}"${targetAttr} onclick="event.stopPropagation()" title="Open in ${esc(info.label)}">▶ ${esc(info.label)} ↗</a>`;
+}
+window.watchPillHtml = watchPillHtml;
+function injuryTagClass(status) {
+  const s = String(status || '').toLowerCase();
+  if (s.includes('out') || s.includes('injured reserve') || s === 'ir' || s.includes('suspend')) return 'tag-loss';
+  if (s.includes('active') || s.includes('probable') || s.includes('healthy')) return 'tag-win';
+  return 'tag-warn';
+}
+function fmtRel(iso) {
+  if (!iso) return '';
+  const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  const d = Math.floor(s / 86400);
+  return d < 14 ? `${d}d` : new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) +
+    ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function fmtShort(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' +
+    d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+function fmtSec(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+}
+
+async function apiGet(url, force = false) {
+  const full = force ? `${url}${url.includes('?') ? '&' : '?'}refresh=1` : url;
+  const res = await fetch(full);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  APP.lastSync = new Date();
+  updateSyncText();
+  return res.json();
+}
+
+function updateSyncText() {
+  const el = document.getElementById('freshnessText');
+  if (!el || !APP.lastSync) return;
+  const s = Math.floor((Date.now() - APP.lastSync.getTime()) / 1000);
+  el.textContent = s < 15 ? 'Updated' : (s < 60 ? `${s}s ago` : `${Math.floor(s / 60)}m ago`);
+}
+
+function startCountdowns() {
+  if (APP.countdownTimer) clearInterval(APP.countdownTimer);
+  const tick = () => {
+    document.querySelectorAll('[data-tipoff]').forEach((el) => {
+      const diff = new Date(el.getAttribute('data-tipoff')).getTime() - Date.now();
+      if (diff <= 0) { el.textContent = 'Starting'; return; }
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      el.textContent = d > 0 ? `${d}d ${h}h ${m}m` : `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    });
+  };
+  tick();
+  APP.countdownTimer = setInterval(tick, 1000);
+}
+
+// ---------- Theme & Header ----------
+function syncHeader() {
+  const m = TEAM_META[APP.team];
+  document.getElementById('brandName').textContent = m.name;
+  const logo = document.getElementById('brandLogo');
+  if (m.logo) { logo.src = m.logo; logo.classList.remove('hidden'); }
+  else logo.classList.add('hidden');
+
+  document.getElementById('tabLabelStats').textContent = m.statsLabel;
+  document.getElementById('tabLabelCap').textContent = m.capLabel;
+  document.getElementById('subnav').classList.toggle('hidden', APP.team === 'hub');
+
+  document.querySelectorAll('#teamSwitch .ts-btn').forEach((b) => b.classList.toggle('active', b.dataset.team === APP.team));
+  document.querySelectorAll('#subnav .sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === APP.tab));
+
+  const accentBtn = document.getElementById('accentToggle');
+  if (APP.team === 'pistons') {
+    document.documentElement.setAttribute('data-theme', APP.pistonsAccent);
+    accentBtn.textContent = APP.pistonsAccent === 'pistons-teal' ? "Teal '96" : 'Royal';
+    accentBtn.classList.remove('hidden');
+  } else if (APP.team === 'lions') {
+    document.documentElement.setAttribute('data-theme', APP.lionsAccent);
+    accentBtn.textContent = APP.lionsAccent === 'lions-honolulu' ? 'Honolulu' : 'Monochrome';
+    accentBtn.classList.remove('hidden');
+  } else {
+    document.documentElement.setAttribute('data-theme', APP.team);
+    accentBtn.classList.add('hidden');
+  }
+}
+
+// ---------- Shared Minimalist Unstretched Charts ----------
+function renderLineChart(points, metric) {
+  const valid = (points || []).filter((p) => {
+    if (metric === 'spread') return p.spread !== null && p.spread !== undefined;
+    if (metric === 'total') return p.total !== null && p.total !== undefined;
+    return p.detWinProb !== null && p.detWinProb !== undefined;
+  });
+  if (!valid.length) return `<div class="empty">Waiting for live line snapshots…</div>`;
+
+  const series = valid.length === 1 ? [valid[0], { ...valid[0], label: 'Now' }] : valid;
+  const vals = series.map((p) => metric === 'spread' ? Number(p.spread) : metric === 'total' ? Number(p.total) : Number(p.detWinProb));
+
+  // Snap min/max to clean half-point (spread/total) or 5% (win prob) increments
+  const step = metric === 'winProb' ? 5 : 0.5;
+  let rawMin = Math.min(...vals), rawMax = Math.max(...vals);
+  let min, max;
+  if (rawMax - rawMin < step * 2) {
+    const mid = Math.round(((rawMin + rawMax) / 2) / step) * step;
+    min = mid - step * 2;
+    max = mid + step * 2;
+  } else {
+    const pad = Math.max(step, (rawMax - rawMin) * 0.2);
+    min = Math.floor((rawMin - pad) / step) * step;
+    max = Math.ceil((rawMax + pad) / step) * step;
+  }
+  const midVal = (min + max) / 2;
+  const fmtTick = (v) => {
+    if (metric === 'spread') return fmtSpread(Number(v.toFixed(1)));
+    if (metric === 'total') return Number(v.toFixed(1)).toString();
+    return `${Math.round(v)}%`;
+  };
+
+  const pts = series.map((p, i) => {
+    const xPct = (i / Math.max(1, series.length - 1)) * 100;
+    const yPct = ((max - vals[i]) / Math.max(0.0001, max - min)) * 100;
+    return { xPct, yPct, v: vals[i], p };
+  });
+
+  const dLine = pts.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.xPct.toFixed(2)} ${c.yPct.toFixed(2)}`).join(' ');
+  const dotsHtml = pts.map((c) => {
+    const tip = `${metric === 'spread' ? fmtSpread(c.v) : metric === 'total' ? c.v : `${c.v.toFixed(1)}%`} · ${c.p.label === 'Open' ? 'Open' : fmtShort(c.p.ts)}`;
+    return `<span class="chart-dot" style="left:${c.xPct.toFixed(2)}%;top:${c.yPct.toFixed(2)}%;" title="${esc(tip)}"></span>`;
+  }).join('');
+
+  const startLbl = series[0].label === 'Open' ? 'Open' : fmtShort(series[0].ts);
+  const endLbl = fmtShort(series[series.length - 1].ts) || 'Current';
+
+  return `
+    <div class="chart-box">
+      <div class="chart-yaxis">
+        <span>${esc(fmtTick(max))}</span>
+        <span>${esc(fmtTick(midVal))}</span>
+        <span>${esc(fmtTick(min))}</span>
+      </div>
+      <div class="chart-plot">
+        <svg class="chart-svg-plot" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <line x1="0" y1="0" x2="100" y2="0" stroke="rgba(255,255,255,0.06)" vector-effect="non-scaling-stroke"/>
+          <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,0.06)" vector-effect="non-scaling-stroke"/>
+          <line x1="0" y1="100" x2="100" y2="100" stroke="rgba(255,255,255,0.06)" vector-effect="non-scaling-stroke"/>
+          <path d="${dLine}" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        </svg>
+        ${dotsHtml}
+      </div>
+      <div class="chart-xaxis">
+        <span>${esc(startLbl)}</span>
+        <span>${esc(endLbl)}</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderSpark(points) {
+  const vals = (points || []).map((p) => Number(p.prob)).filter(Number.isFinite);
+  const s = vals.length >= 2 ? vals : (vals.length === 1 ? [vals[0], vals[0]] : [0, 0]);
+  const W = 180, H = 32;
+  let min = Math.min(...s), max = Math.max(...s);
+  if (max - min < 1) { min -= 1; max += 1; }
+  const coords = s.map((v, i) => `${(3 + (i / Math.max(1, s.length - 1)) * (W - 6)).toFixed(1)},${(4 + ((max - v) / (max - min)) * (H - 8)).toFixed(1)}`);
+  const col = s[s.length - 1] >= s[0] ? 'var(--green)' : 'var(--red)';
+  return `<svg class="spark-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="${col}" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${coords.join(' ')}"/></svg>`;
+}
+
+// ---------- SHARED MEDIA (VIDEOS + PODCASTS) & BUZZ (NEWS + REDDIT + RUMORS) RENDERERS ----------
+function renderSharedMedia(vidsData, podsData, teamKey) {
+  const mode = APP.ui.mediaMode;
+  const toggleBar = `
+    <div class="panel-head">
+      <div class="seg-bar">
+        <button class="seg-btn ${mode === 'videos' ? 'active' : ''}" onclick="setMediaMode('videos')">Highlights</button>
+        <button class="seg-btn ${mode === 'podcasts' ? 'active' : ''}" onclick="setMediaMode('podcasts')">Podcasts</button>
+      </div>
+    </div>
+  `;
+
+  if (mode === 'videos') {
+    if (!vidsData) return `<div class="panel">${toggleBar}<div class="skel-msg">Loading latest highlights…</div></div>`;
+    const list = (vidsData.videos || []).filter((v) => {
+      if (APP.ui.videoCat !== 'all' && v.category !== APP.ui.videoCat) return false;
+      if (APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
+      return true;
+    });
+    return `
+      <div class="panel">
+        ${toggleBar}
+        <div class="seg-bar" style="margin-bottom:14px;">
+          <button class="seg-btn ${APP.ui.videoCat === 'all' ? 'active' : ''}" onclick="setVideoCat('all')">All</button>
+          <button class="seg-btn ${APP.ui.videoCat === 'match' ? 'active' : ''}" onclick="setVideoCat('match')">Match</button>
+          <button class="seg-btn ${APP.ui.videoCat === 'player' ? 'active' : ''}" onclick="setVideoCat('player')">Player</button>
+          <button class="seg-btn ${APP.ui.videoCat === 'analysis' ? 'active' : ''}" onclick="setVideoCat('analysis')">Analysis</button>
+          <span class="dim" style="margin:0 4px;">|</span>
+          <button class="seg-btn ${APP.ui.videoPlayer === '' ? 'active' : ''}" onclick="setVideoPlayer('')">All Players</button>
+          ${(vidsData.playerFilters || []).slice(0, 7).map((pl) => `<button class="seg-btn ${APP.ui.videoPlayer === pl ? 'active' : ''}" onclick="setVideoPlayer('${esc(pl)}')">${esc(pl.split(' ').pop())}</button>`).join('')}
+        </div>
+        <div class="vid-grid">
+          ${list.map((v) => `
+            <div class="vid-card" onclick="openVideo('${esc(v.videoId)}','${esc(v.title).replace(/'/g, '&#39;')}')">
+              <div class="vid-thumb"><img src="${esc(v.thumbnail)}" alt="" loading="lazy"/>${v.duration ? `<span class="vid-dur">${esc(v.duration)}</span>` : ''}</div>
+              <div class="vid-info">
+                <div class="vid-title">${esc(v.title)}</div>
+                <div class="vid-meta"><span>${esc(v.channel)}</span><span>${esc(v.publishedLabel || fmtRel(v.publishedAt))}</span></div>
+              </div>
+            </div>
+          `).join('') || '<div class="empty">No highlights matching this filter.</div>'}
+        </div>
+      </div>
+    `;
+  }
+
+  // Podcasts
+  if (!podsData) return `<div class="panel">${toggleBar}<div class="skel-msg">Loading latest podcast episodes…</div></div>`;
+  const teamEps = podsData.pistonsEpisodes || podsData.teamEpisodes || [];
+  const natEps = podsData.nationalMentions || [];
+
+  const renderPodList = (eps, kind) => eps.map((ep, idx) => `
+    <div class="pod-row">
+      ${ep.artwork ? `<img class="pod-art" src="${esc(ep.artwork)}" alt="" loading="lazy"/>` : ''}
+      <div class="row-main">
+        <div class="row-sub" style="margin:0 0 2px;"><span class="accent">${esc(ep.showName)}</span><span>${esc(fmtRel(ep.pubDate))}</span>${ep.duration ? `<span>${esc(ep.duration)}</span>` : ''}</div>
+        <div class="row-title">${esc(ep.title)}</div>
+        ${(ep.segments || []).length ? `
+          <div class="ts-chips">
+            ${ep.segments.map((seg) => `<button class="ts-chip" onclick="playPod('${teamKey}','${kind}',${idx},${seg.seconds})">▶ ${esc(seg.timestamp)} · ${esc(seg.label.slice(0, 56))}</button>`).join('')}
+            ${ep.link ? `<a class="quiet-btn" href="${esc(ep.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+          </div>
+        ` : `
+          <div style="display:flex;gap:8px;margin-top:7px;flex-wrap:wrap;">
+            ${ep.audioUrl ? `<button class="quiet-btn" onclick="playPod('${teamKey}','${kind}',${idx},0)">▶ Play</button>` : ''}
+            ${ep.link ? `<a class="quiet-btn" href="${esc(ep.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+          </div>
+        `}
+      </div>
+    </div>
+  `).join('') || '<div class="empty">No recent episodes found.</div>';
+
+  return `
+    <div class="stack">
+      <div class="panel">${toggleBar}
+        <div class="grid-2">
+          <div>
+            <div class="panel-title" style="margin-bottom:8px;">Team &amp; Dedicated Shows</div>
+            ${renderPodList(teamEps.slice(0, 10), 'team')}
+          </div>
+          <div>
+            <div class="panel-title" style="margin-bottom:8px;">National Mentions &amp; Timestamps</div>
+            ${renderPodList(natEps.slice(0, 10), 'national')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSharedBuzz(newsData, socialsData, subredditLabel) {
+  const mode = APP.ui.buzzMode;
+  const header = `
+    <div class="panel-head">
+      <div class="seg-bar">
+        <button class="seg-btn ${mode === 'news' ? 'active' : ''}" onclick="setBuzzMode('news')">Beat News</button>
+        <button class="seg-btn ${mode === 'reddit' ? 'active' : ''}" onclick="setBuzzMode('reddit')">${esc(subredditLabel)}</button>
+        <button class="seg-btn ${mode === 'rumors' ? 'active' : ''}" onclick="setBuzzMode('rumors')">Trade &amp; Rumors</button>
+      </div>
+      ${mode === 'news' ? `<input class="input-minimal" type="search" placeholder="Filter headlines…" value="${esc(APP.ui.search)}" oninput="setSearch(this.value)"/>` : ''}
+    </div>
+  `;
+
+  let body = '';
+  if (mode === 'news') {
+    if (!newsData) body = `<div class="skel-msg">Loading beat headlines…</div>`;
+    else {
+      const q = APP.ui.search.toLowerCase();
+      const items = (newsData.articles || []).filter((a) => !q || `${a.title} ${a.source}`.toLowerCase().includes(q));
+      body = `<div class="list-rows">${items.slice(0, 25).map((a) => `
+        <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+          <div class="row-main">
+            <span class="row-title">${esc(a.title)}</span>
+            <div class="row-sub"><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div>
+          </div>
+          <span class="dim">↗</span>
+        </a>
+      `).join('') || '<div class="empty">No headlines found.</div>'}</div>`;
+    }
+  } else if (mode === 'reddit') {
+    if (!socialsData) body = `<div class="skel-msg">Loading community posts…</div>`;
+    else {
+      const cat = APP.ui.redditCat;
+      const posts = (socialsData.reddit || []).filter((p) => cat === 'all' || p.category === cat);
+      body = `
+        <div class="seg-bar" style="margin-bottom:12px;">
+          <button class="seg-btn ${cat === 'all' ? 'active' : ''}" onclick="setRedditCat('all')">Hot</button>
+          <button class="seg-btn ${cat === 'meme' ? 'active' : ''}" onclick="setRedditCat('meme')">Memes</button>
+          <button class="seg-btn ${cat === 'trade' ? 'active' : ''}" onclick="setRedditCat('trade')">Trade / Squad</button>
+          <button class="seg-btn ${cat === 'gamethread' ? 'active' : ''}" onclick="setRedditCat('gamethread')">Match Threads</button>
+        </div>
+        <div class="list-rows">${posts.slice(0, 22).map((p) => `
+          <a class="row-item clickable" href="${esc(p.url)}" target="_blank" rel="noopener">
+            <div class="row-main">
+              <span class="row-title">${esc(p.title)}</span>
+              <div class="row-sub">
+                ${p.flair ? `<span class="tag">${esc(p.flair)}</span>` : ''}
+                ${p.score !== null ? `<span class="mono">▲ ${p.score}</span>` : ''}
+                ${p.comments !== null ? `<span class="mono">${p.comments} comments</span>` : ''}
+                <span>${esc(fmtRel(p.createdAt))}</span>
+              </div>
+            </div>
+          </a>
+        `).join('') || '<div class="empty">No posts in this category.</div>'}</div>
+      `;
+    }
+  } else {
+    if (!socialsData) body = `<div class="skel-msg">Loading trade &amp; roster wire…</div>`;
+    else {
+      const rumors = socialsData.tradeRumors || [];
+      body = `<div class="list-rows">${rumors.map((r) => `
+        <a class="row-item clickable" href="${esc(r.link)}" target="_blank" rel="noopener">
+          <div class="row-main">
+            <span class="row-title">${esc(r.title)}</span>
+            <div class="row-sub"><span>${esc(r.source)}</span><span>·</span><span>${esc(fmtRel(r.pubDate))}</span></div>
+          </div>
+          <span class="dim">↗</span>
+        </a>
+      `).join('') || '<div class="empty">No rumors right now.</div>'}</div>`;
+    }
+  }
+
+  const reps = (socialsData?.beatDirectory || newsData?.reporters || []);
+  const repStrip = reps.length ? `
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:0.76rem;">
+      <span class="dim">Beat writers:</span>
+      ${reps.map((r) => `<a class="quiet-btn" href="${esc(r.x)}" target="_blank" rel="noopener">${esc(r.name)} · ${esc(r.outlet)}</a>`).join('')}
+    </div>
+  ` : '';
+
+  return `<div class="panel">${header}${body}${repStrip}</div>`;
+}
+
+// ---------- SHARED MARKETS RENDERER ----------
+function renderSharedMarkets(mData, teamLabel, emptyLabel) {
+  if (!mData) return `<div class="skel-msg" style="height:240px">Loading sportsbook lines &amp; prediction markets…</div>`;
+  const games = mData.games || [];
+  const futures = mData.futures || [];
+  let gameBlock = '';
+
+  if (games.length) {
+    if (!APP.ui.marketGameId || !games.some((g) => String(g.gameId) === String(APP.ui.marketGameId))) {
+      const defaultGame =
+        games.find((g) => g.status === 'in' && g.latest) ||
+        games.find((g) => g.status !== 'post' && g.latest) ||
+        games.find((g) => g.status !== 'post') ||
+        games.find((g) => g.latest) ||
+        games[0];
+      APP.ui.marketGameId = defaultGame.gameId;
+    }
+    const active = games.find((g) => String(g.gameId) === String(APP.ui.marketGameId)) || games[0];
+    gameBlock = `
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">${esc(teamLabel)} Line Movement</div><div class="panel-sub">Tracked sportsbook progression over time</div></div>
+          <div class="seg-bar">
+            ${games.map((g) => `<button class="seg-btn ${String(g.gameId) === String(active.gameId) ? 'active' : ''}" onclick="setMarketGame('${esc(g.gameId)}')">${esc(g.matchup)}${g.status === 'post' ? ' · Final' : ''}</button>`).join('')}
+          </div>
+        </div>
+        <div class="metrics-row" style="margin-bottom:18px;">
+          <div class="metric"><div class="metric-label">Spread</div><div class="metric-val accent">${active.latest ? fmtSpread(active.latest.spread) : '—'}</div><div class="metric-sub">Open ${active.opening ? fmtSpread(active.opening.spread) : '—'}</div></div>
+          <div class="metric"><div class="metric-label">Total</div><div class="metric-val">${active.latest?.total ?? '—'}</div><div class="metric-sub">Open ${active.opening?.total ?? '—'}</div></div>
+          <div class="metric"><div class="metric-label">Moneyline</div><div class="metric-val">${active.latest ? fmtMl(active.latest.detMl) : '—'}</div><div class="metric-sub">${esc(fmtProvider(active.provider))}</div></div>
+          <div class="metric"><div class="metric-label">Win Prob</div><div class="metric-val pos-val">${active.latest?.detWinProb ? `${active.latest.detWinProb}%` : '—'}</div><div class="metric-sub">${active.polymarket ? `Polymarket ${active.polymarket.latestProb}%` : `${(active.points || []).length} snapshots`}</div></div>
+        </div>
+        <div class="seg-bar" style="margin-bottom:12px;">
+          <button class="seg-btn ${APP.ui.marketMetric === 'spread' ? 'active' : ''}" onclick="setMarketMetric('spread')">Spread</button>
+          <button class="seg-btn ${APP.ui.marketMetric === 'total' ? 'active' : ''}" onclick="setMarketMetric('total')">Total</button>
+          <button class="seg-btn ${APP.ui.marketMetric === 'winProb' ? 'active' : ''}" onclick="setMarketMetric('winProb')">Win Prob %</button>
+        </div>
+        ${renderLineChart(active.points || [], APP.ui.marketMetric)}
+      </div>
+    `;
+  }
+
+  const futuresBlock = `
+    <div class="panel">
+      <div class="panel-head">
+        <div><div class="panel-title">Prediction Markets &amp; Futures</div><div class="panel-sub">Live Polymarket probabilities tracked over time</div></div>
+      </div>
+      ${futures.length ? `
+        <div class="grid-3">
+          ${futures.map((f) => `
+            <a class="panel" href="${esc(f.url)}" target="_blank" rel="noopener" style="padding:14px 16px;background:var(--surface-subtle);display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;"><span class="tag">${esc(f.category)}</span>${f.change24h !== null && f.change24h !== undefined ? `<span class="mono ${f.change24h >= 0 ? 'pos-val' : 'neg-val'}" style="font-size:0.74rem;">${f.change24h >= 0 ? '+' : ''}${f.change24h.toFixed(1)}%</span>` : ''}</div>
+              <div style="font-weight:500;font-size:0.83rem;line-height:1.35;">${esc(f.title)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                <span class="mono accent" style="font-size:1.35rem;font-weight:600;">${f.latestProb}%</span>
+                <span class="dim mono" style="font-size:0.72rem;">${f.volume > 0 ? `Vol ${fmtMoney(f.volume)}` : 'Live'}</span>
+              </div>
+              ${renderSpark(f.points)}
+            </a>
+          `).join('')}
+        </div>
+      ` : `<div class="empty">${esc(emptyLabel || 'No active prediction markets right now.')}</div>`}
+    </div>
+  `;
+
+  return `<div class="stack">${gameBlock}${futuresBlock}</div>`;
+}
+
+// ---------- VIEW 1: ALL TEAMS HUB ----------
+function renderHub() {
+  const hd = APP.cache.hub;
+  if (!hd) return `<div class="stack"><div class="hub-grid">${'<div class="skel"></div>'.repeat(5)}</div><div class="grid-2"><div class="skel" style="height:240px"></div><div class="skel" style="height:240px"></div></div></div>`;
+
+  const keys = ['pistons', 'lions', 'manutd', 'india', 'srh'];
+  const cards = keys.map((k) => {
+    const t = hd.teams?.[k];
+    if (!t) return '';
+    const live = t.liveMatch;
+    const next = t.nextMatch;
+    const nextLbl = live
+      ? `<span class="tag tag-live">LIVE</span> ${esc(live.scoreText || `${live.away?.abbr} ${live.away?.score}–${live.home?.score} ${live.home?.abbr}`)}`
+      : (next ? esc(next.matchLabel || `${next.isHome ? 'vs' : '@'} ${next.opponent?.shortName || next.opponent?.name || ''}`) : 'Schedule TBA');
+    const timeHtml = live
+      ? `<div class="hub-card-time mono">${esc(live.statusDetail || '')}</div>`
+      : (next?.date ? `<div class="hub-card-time mono" data-tipoff="${esc(next.date)}"></div>` : '');
+    return `
+      <div class="hub-card" onclick="goTeam('${k}')">
+        <div class="hub-card-top">
+          ${crestHtml(t.logo, 'sm')}
+          <div>
+            <div class="hub-card-name">${esc(t.shortName || t.name)}</div>
+            <div class="hub-card-rec">${esc(t.record || t.sport)}</div>
+          </div>
+        </div>
+        <div class="hub-card-next">
+          <div>${nextLbl}</div>
+          ${timeHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const schedMode = APP.ui.hubSchedMode || 'upcoming';
+  const recentList = hd.recentResults || [];
+  const hasLiveNow = recentList.some((r) => r.isLive) || (hd.calendar || []).some((e) => e.isLive);
+
+  const schedRowsHtml = schedMode === 'recent'
+    ? (recentList.slice(0, 12).map((ev) => {
+        const tagCls = ev.isLive ? 'tag-live' : (ev.outcome === 'W' ? 'tag-win' : ev.outcome === 'L' ? 'tag-loss' : '');
+        const clickFn = ev.boxSport && ev.gameId
+          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
+          : `goTeam('${esc(ev.teamKey)}')`;
+        const dateLbl = ev.date ? new Date(ev.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+        const scoreParts = ev.boxSport === 'cricket' && String(ev.scoreText || '').includes(' · ')
+          ? String(ev.scoreText).split(' · ')
+          : null;
+        const scoreHtml = scoreParts
+          ? scoreParts.map((p, idx) => `<div class="mono ${ev.isLive ? 'neg-val' : (idx === 1 ? 'muted' : '')}" style="font-size:0.74rem;font-weight:${idx === 0 ? '600' : '500'};line-height:1.3;">${esc(p)}</div>`).join('')
+          : `<div class="mono ${ev.isLive ? 'neg-val' : ''}" style="font-size:0.82rem;font-weight:600;">${esc(ev.scoreText)}</div>`;
+        return `
+          <div class="row-item clickable" onclick="${clickFn}">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+              <span class="tag ${tagCls}">${esc(ev.outcome)}</span>
+              <div class="row-main">
+                <div class="row-title">${esc(ev.title)}</div>
+                <div class="row-sub">${esc(ev.teamName)} · ${esc(ev.sub)}</div>
+              </div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              ${scoreHtml}
+              <div class="dim" style="font-size:0.7rem;">${esc(ev.isLive ? 'Live' : dateLbl)}</div>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="empty">No recent results loaded yet.</div>')
+    : ((hd.calendar || []).slice(0, 12).map((ev) => {
+        const clickFn = ev.boxSport && ev.gameId
+          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
+          : ev.teamKey === 'pistons' && ev.gameId ? `openBox('${esc(ev.gameId)}','nba')`
+          : ev.teamKey === 'lions' && ev.gameId ? `openBox('${esc(ev.gameId)}','nfl')`
+          : `goTeam('${esc(ev.teamKey)}')`;
+        return `
+        <div class="row-item clickable" onclick="${clickFn}">
+          <div class="row-main">
+            <div class="row-title">${esc(ev.title)}</div>
+            <div class="row-sub">${esc(ev.teamName)}${ev.sub ? ` · ${esc(ev.sub)}` : ''}</div>
+            <div style="margin-top:6px;">${watchPillHtml(ev.broadcast, ev.teamKey, ev.competition || ev.sport, ev.gameId)}</div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            ${ev.isLive ? '<span class="tag tag-live">LIVE</span>' : `<div class="mono accent" style="font-size:0.78rem;" data-tipoff="${esc(ev.date)}"></div><div class="dim" style="font-size:0.7rem;">${esc(fmtShort(ev.date))}</div>`}
+          </div>
+        </div>
+      `;
+      }).join('') || '<div class="empty">No upcoming games.</div>');
+
+  const f = APP.ui.hubNewsFilter;
+  const news = (hd.news || []).filter((a) => f === 'all' || a.teamKey === f);
+
+  return `
+    <div class="stack">
+      <div class="hub-grid">${cards}</div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Matches</div>
+            <div class="seg-bar">
+              <button class="seg-btn ${schedMode === 'upcoming' ? 'active' : ''}" onclick="setHubSched('upcoming')">Upcoming</button>
+              <button class="seg-btn ${schedMode === 'recent' ? 'active' : ''}" onclick="setHubSched('recent')">${hasLiveNow ? 'Live &amp; Recent' : 'Recent'}</button>
+            </div>
+          </div>
+          <div class="list-rows">${schedRowsHtml}</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Headlines</div>
+            <div class="seg-bar">
+              ${[['all', 'All'], ['pistons', 'Pistons'], ['lions', 'Lions'], ['manutd', 'Man Utd'], ['india', 'India'], ['srh', 'SRH']].map(([k, l]) =>
+                `<button class="seg-btn ${f === k ? 'active' : ''}" onclick="setHubNews('${k}')">${l}</button>`
+              ).join('')}
+            </div>
+          </div>
+          <div class="list-rows">
+            ${news.slice(0, 12).map((a) => `
+              <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+                <div class="row-main">
+                  <span class="row-title">${esc(a.title)}</span>
+                  <div class="row-sub"><span class="tag">${esc(a.teamLabel)}</span><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div>
+                </div>
+              </a>
+            `).join('') || '<div class="empty">No headlines right now.</div>'}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ---------- VIEW 2: DETROIT PISTONS ----------
+function renderPistons(tab) {
+  if (tab === 'overview') {
+    const ov = APP.cache.pistons_overview;
+    if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
+    const team = ov.team || {}, live = ov.scoreboard?.pistonsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.pistonsStanding;
+    const isLive = live && live.state === 'in';
+    return `
+      <div class="stack">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>${isLive ? `<span class="tag tag-live">LIVE</span> <span class="muted">${esc(live.statusDetail)}</span>` : `<span class="tag tag-accent">Next Game</span> ${next?.isB2B ? '<span class="tag tag-warn">B2B</span>' : ''} <span class="muted">${esc(fmtDate(next?.date))}</span>`}</div>
+            ${isLive ? `<button class="quiet-btn" onclick="openBox('${esc(live.id)}','nba')">Box Score</button>` : (last ? `<button class="quiet-btn" onclick="openBox('${esc(last.id)}','nba')">Last: ${esc(last.resultText)} ${last.isHome ? 'vs' : '@'} ${esc(last.opponent.abbr)} →</button>` : '')}
+          </div>
+          ${isLive ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(live.away.logo, 'lg')}<div class="hero-team-name">${esc(live.away.shortName)}</div></div>
+              <div class="hero-score">${esc(live.away.score)} — ${esc(live.home.score)}</div>
+              <div class="hero-team right"><div class="hero-team-name">${esc(live.home.shortName)}</div>${crestHtml(live.home.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, 'pistons', 'NBA')}<span>· 97.1 FM</span></span><span>${esc(live.venue)}</span></div>
+          ` : next ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">Detroit Pistons</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting Detroit' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, 'pistons', 'NBA')}<span>· Radio: 97.1 FM</span></span><span>${esc(next.venue)}</span></div>
+          ` : ''}
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric"><div class="metric-label">Record</div><div class="metric-val">${esc(team.record || '—')}</div><div class="metric-sub">Home ${esc(team.homeRecord)} · Away ${esc(team.awayRecord)}</div></div>
+          <div class="metric"><div class="metric-label">East Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${st ? `${esc(st.gb)} GB in East` : ''}</div></div>
+          <div class="metric"><div class="metric-label">Point Diff</div><div class="metric-val ${(st?.diffNum ?? 0) >= 0 ? 'pos-val' : 'neg-val'}">${esc(st?.diff || '—')}</div><div class="metric-sub">PPG ${esc(st?.ppg || '—')} · Opp ${esc(st?.oppg || '—')}</div></div>
+          <div class="metric"><div class="metric-label">Streak</div><div class="metric-val">${esc(st?.streak || '—')}</div><div class="metric-sub">Last 10: ${esc(st?.l10 || ov.schedule?.last10 || '—')}</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Latest Headlines</div><button class="quiet-btn" onclick="goTab('buzz')">All News &amp; Reddit →</button></div>
+          <div class="list-rows">
+            ${(ov.topNews || []).slice(0, 6).map((a) => `
+              <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+                <div class="row-main"><span class="row-title">${esc(a.title)}</span><div class="row-sub"><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div></div>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'games') {
+    const s = APP.cache.pistons_games, st = APP.cache.pistons_standings;
+    if (!s) return `<div class="skel" style="height:260px"></div>`;
+    const conf = APP.ui.conf === 'west' ? st?.west : st?.east;
+    const gm = APP.ui.gamesMode || 'recent';
+    const gameRows = gm === 'upcoming'
+      ? ((s.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nba')">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">${crestHtml(g.opponent.logo, 'xs')}<div class="row-main"><div class="row-title">${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)} ${g.isB2B ? '<span class="tag tag-warn">B2B</span>' : ''}</div><div class="row-sub">${esc(fmtDate(g.date))}</div></div></div>
+            ${watchPillHtml(g.broadcasts, 'pistons', 'NBA')}
+          </div>
+        `).join('') || '<div class="empty">No upcoming games scheduled.</div>')
+      : ((s.schedule?.recentGames || []).slice(0, 12).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nba')">
+            <div style="display:flex;align-items:center;gap:10px;"><span class="tag ${g.won ? 'tag-win' : 'tag-loss'}">${g.won ? 'W' : 'L'}</span>${crestHtml(g.opponent.logo, 'xs')}<span class="row-title">${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</span></div>
+            <div class="mono" style="font-weight:600;">${esc(g.detScore)}–${esc(g.oppScore)}</div>
+          </div>
+        `).join('') || '<div class="empty">No recent games found.</div>');
+
+    return `
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">Games</div><div class="panel-sub">${gm === 'recent' ? 'Tap for box score' : 'Upcoming NBA schedule'}</div></div>
+            <div class="seg-bar">
+              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
+            </div>
+          </div>
+          <div class="list-rows">${gameRows}</div>
+        </div>
+        ${conf ? `
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Standings</div>
+              <div class="seg-bar">
+                <button class="seg-btn ${APP.ui.conf !== 'west' ? 'active' : ''}" onclick="setConf('east')">East</button>
+                <button class="seg-btn ${APP.ui.conf === 'west' ? 'active' : ''}" onclick="setConf('west')">West</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="tbl">
+              <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">GB</th><th class="num">L10</th><th class="num">STRK</th><th class="num">DIFF</th></tr></thead>
+              <tbody>${conf.teams.map((t, i) => `
+                <tr class="${t.isPistons ? 'hl' : ''} ${i === 5 || i === 9 ? 'cutline' : ''}">
+                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+                  <td class="num">${t.wins}-${t.losses}</td><td class="num">${esc(t.gb)}</td><td class="num">${esc(t.l10)}</td><td class="num">${esc(t.streak)}</td>
+                  <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
+                </tr>`).join('')}</tbody>
+            </table></div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  if (tab === 'markets') return renderSharedMarkets(APP.cache.pistons_markets, 'Pistons', 'No active Pistons markets.');
+
+  if (tab === 'stats') {
+    const r = APP.cache.pistons_roster;
+    if (!r) return `<div class="skel" style="height:280px"></div>`;
+    const mode = APP.ui.pistonsStatMode;
+    const cols = mode === 'advanced'
+      ? [{ k: 'mpg', l: 'MIN' }, { k: 'pts', l: 'PTS' }, { k: 'tsPct', l: 'TS%' }, { k: 'efgPct', l: 'eFG%' }, { k: 'usgProxy', l: 'USG%' }, { k: 'gmSc', l: 'GmSc' }, { k: 'astTo', l: 'AST/TO' }, { k: 'stocks36', l: 'STK/36' }]
+      : mode === 'per36'
+      ? [{ k: 'gp', l: 'GP' }, { k: 'mpg', l: 'MIN' }, { k: 'pts36', l: 'PTS/36' }, { k: 'reb36', l: 'REB/36' }, { k: 'ast36', l: 'AST/36' }, { k: 'stocks36', l: 'STK/36' }, { k: 'tsPct', l: 'TS%' }]
+      : [{ k: 'gp', l: 'GP' }, { k: 'mpg', l: 'MIN' }, { k: 'pts', l: 'PTS' }, { k: 'reb', l: 'REB' }, { k: 'ast', l: 'AST' }, { k: 'stl', l: 'STL' }, { k: 'blk', l: 'BLK' }, { k: 'fgPct', l: 'FG%' }, { k: 'tpPct', l: '3P%' }];
+    const sorted = [...(r.players || [])].sort((a, b) => {
+      const va = APP.ui.pistonsSortKey === 'name' ? a.name : (a.stats[APP.ui.pistonsSortKey] ?? 0);
+      const vb = APP.ui.pistonsSortKey === 'name' ? b.name : (b.stats[APP.ui.pistonsSortKey] ?? 0);
+      const d = APP.ui.pistonsSortDir === 'asc' ? 1 : -1;
+      return typeof va === 'string' ? va.localeCompare(vb) * d : (va - vb) * d;
+    });
+
+    return `
+      <div class="stack">
+        ${(r.pistonsInjuries?.length || r.nextOpponentInjuries?.injuries?.length) ? `
+          <div class="grid-2">
+            <div class="panel"><div class="panel-head"><div class="panel-title">Pistons Injuries</div></div><div class="list-rows">${(r.pistonsInjuries || []).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)}</div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean injury report</div>'}</div></div>
+            <div class="panel"><div class="panel-head"><div class="panel-title">${esc(r.nextOpponent?.shortName || 'Opponent')} Injuries</div></div><div class="list-rows">${(r.nextOpponentInjuries?.injuries || []).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)}</div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">None listed</div>'}</div></div>
+          </div>
+        ` : ''}
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Roster &amp; Advanced Stats</div>
+            <div class="seg-bar">
+              <button class="seg-btn ${mode === 'perGame' ? 'active' : ''}" onclick="setPistonsStatMode('perGame')">Per Game</button>
+              <button class="seg-btn ${mode === 'advanced' ? 'active' : ''}" onclick="setPistonsStatMode('advanced')">Advanced</button>
+              <button class="seg-btn ${mode === 'per36' ? 'active' : ''}" onclick="setPistonsStatMode('per36')">Per 36</button>
+            </div>
+          </div>
+          <div class="table-wrap"><table class="tbl">
+            <thead><tr><th class="sort" onclick="sortPistons('name')">Player</th><th>Pos</th>${cols.map((c) => `<th class="num sort" onclick="sortPistons('${c.k}')">${c.l}</th>`).join('')}</tr></thead>
+            <tbody>${sorted.map((p) => `
+              <tr>
+                <td><div style="display:flex;align-items:center;gap:8px;"><img class="avatar-xs" src="${esc(p.headshot)}" alt="" loading="lazy"/><span>${esc(p.name)}</span>${p.injury ? `<span class="tag ${injuryTagClass(p.injury.status)}">${esc(p.injury.status)}</span>` : ''}</div></td>
+                <td class="dim">${esc(p.position)}</td>
+                ${cols.map((c) => `<td class="num">${p.stats[c.k] ?? '—'}${c.l.includes('%') && p.stats[c.k] ? '%' : ''}</td>`).join('')}
+              </tr>`).join('')}</tbody>
+          </table></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'media') return renderSharedMedia(APP.cache.pistons_videos, APP.cache.pistons_podcasts, 'pistons');
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache.pistons_news, APP.cache.pistons_socials, 'r/DetroitPistons');
+
+  if (tab === 'cap') {
+    const c = APP.cache.pistons_cap;
+    if (!c) return `<div class="skel" style="height:260px"></div>`;
+    const th = c.thresholds;
+    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`p_${p.player}`));
+    const out = sel.reduce((s, p) => s + (p.s2627 || 0), 0);
+    const maxIn = out > 0 ? Math.min(Math.round(out * 1.25 + 250000), th.firstApron - (th.teamTotal2627 - out)) : 0;
+    return `
+      <div class="stack">
+        <div class="metrics-row">
+          <div class="metric"><div class="metric-label">2026–27 Payroll</div><div class="metric-val accent">${fmtMoney(th.teamTotal2627)}</div><div class="metric-sub">Cap ${fmtMoney(th.salaryCap)}</div></div>
+          <div class="metric"><div class="metric-label">Below Tax</div><div class="metric-val pos-val">${fmtMoney(th.taxRoom)}</div><div class="metric-sub">Tax ${fmtMoney(th.luxuryTax)}</div></div>
+          <div class="metric"><div class="metric-label">Below 1st Apron</div><div class="metric-val">${fmtMoney(th.firstApronRoom)}</div><div class="metric-sub">1st Apron ${fmtMoney(th.firstApron)}</div></div>
+          <div class="metric"><div class="metric-label">Own 1st Picks</div><div class="metric-val">7 of 7</div><div class="metric-sub">2027–2033 unencumbered</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">Contracts &amp; Trade Matcher</div><div class="panel-sub">${sel.length ? `Outgoing ${fmtMoney(out)} · Max Legal Incoming ${fmtMoney(maxIn)}` : 'Select players to calculate CBA trade salary matching'}</div></div>
+            ${sel.length ? `<button class="quiet-btn" onclick="clearCalc()">Reset</button>` : ''}
+          </div>
+          <div class="table-wrap"><table class="tbl has-chk">
+            <thead><tr><th></th><th>Player</th><th class="num">26–27</th><th class="num">27–28</th><th class="num">28–29</th><th>Status</th></tr></thead>
+            <tbody>${(c.payroll || []).map((p) => {
+              const chk = APP.ui.calcSelected.has(`p_${p.player}`);
+              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.s2627 ? 'disabled' : ''} onchange="toggleCalc('p_${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.s2627)}</td><td class="num">${fmtMoney(p.s2728)}</td><td class="num">${fmtMoney(p.s2829)}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
+            }).join('')}</tbody>
+          </table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Future Draft Picks (2027–2033)</div></div>
+          <div class="table-wrap"><table class="tbl">
+            <thead><tr><th>Year</th><th>1st Round</th><th>2nd Round</th></tr></thead>
+            <tbody>${(c.draftPicks || []).map((d) => `<tr><td class="mono accent">${d.year}</td><td>${esc(d.firstRound)}</td><td class="muted" style="white-space:normal;">${esc(d.secondRound)}</td></tr>`).join('')}</tbody>
+          </table></div>
+        </div>
+      </div>
+    `;
+  }
+  return '';
+}
+
+// ---------- VIEW 3: DETROIT LIONS ----------
+function renderLions(tab) {
+  if (tab === 'overview') {
+    const ov = APP.cache.lions_overview;
+    if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
+    const team = ov.team || {}, live = ov.scoreboard?.lionsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.lionsStanding;
+    const isLive = live && live.state === 'in';
+    return `
+      <div class="stack">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>${isLive ? `<span class="tag tag-live">LIVE</span> <span class="muted">${esc(live.statusDetail)}</span>` : `<span class="tag tag-accent">${esc(next?.weekText || 'Next Game')}</span> ${next?.isPrimetime ? '<span class="tag">Primetime</span>' : ''} <span class="muted">${esc(fmtDate(next?.date))}</span>`}</div>
+            ${isLive ? `<button class="quiet-btn" onclick="openBox('${esc(live.id)}','nfl')">Box Score</button>` : (last ? `<button class="quiet-btn" onclick="openBox('${esc(last.id)}','nfl')">Last: ${esc(last.resultText)} ${last.isHome ? 'vs' : '@'} ${esc(last.opponent.abbr)} →</button>` : '')}
+          </div>
+          ${isLive ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(live.away.logo, 'lg')}<div class="hero-team-name">${esc(live.away.shortName)}</div></div>
+              <div class="hero-score">${esc(live.away.score)} — ${esc(live.home.score)}</div>
+              <div class="hero-team right"><div class="hero-team-name">${esc(live.home.shortName)}</div>${crestHtml(live.home.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, 'lions', 'NFL')}<span>· 97.1 FM</span></span><span>${esc(live.situation?.downDistanceText || live.venue)}</span></div>
+          ` : next ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">Detroit Lions</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting Detroit' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, 'lions', 'NFL')}<span>· Radio: 97.1 FM</span></span><span>${esc(next.venue)}</span></div>
+          ` : ''}
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric"><div class="metric-label">Record</div><div class="metric-val">${esc(team.record || '—')}</div><div class="metric-sub">Home ${esc(team.homeRecord)} · Away ${esc(team.awayRecord)}</div></div>
+          <div class="metric"><div class="metric-label">NFC Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${esc(team.standingSummary || '')}</div></div>
+          <div class="metric"><div class="metric-label">Point Diff</div><div class="metric-val ${(st?.diffNum ?? 0) >= 0 ? 'pos-val' : 'neg-val'}">${esc(st?.diff || '—')}</div><div class="metric-sub">PF ${esc(st?.pf || '—')} · PA ${esc(st?.pa || '—')}</div></div>
+          <div class="metric"><div class="metric-label">Streak</div><div class="metric-val">${esc(st?.streak || '—')}</div><div class="metric-sub">Last 5: ${esc(ov.schedule?.last5 || '—')}</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Latest Headlines</div><button class="quiet-btn" onclick="goTab('buzz')">All News &amp; Reddit →</button></div>
+          <div class="list-rows">
+            ${(ov.topNews || []).slice(0, 6).map((a) => `
+              <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+                <div class="row-main"><span class="row-title">${esc(a.title)}</span><div class="row-sub"><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div></div>
+              </a>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'games') {
+    const s = APP.cache.lions_games, st = APP.cache.lions_standings;
+    if (!s) return `<div class="skel" style="height:260px"></div>`;
+    const conf = APP.ui.conf === 'afc' ? st?.afc : st?.nfc;
+    const gm = APP.ui.gamesMode || 'recent';
+    const gameRows = gm === 'upcoming'
+      ? ((s.schedule?.upcomingGames || []).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nfl')">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">${crestHtml(g.opponent.logo, 'xs')}<div class="row-main"><div class="row-title">${esc(g.weekText)} · ${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</div><div class="row-sub">${esc(fmtDate(g.date))}</div></div></div>
+            ${watchPillHtml(g.broadcasts, 'lions', 'NFL')}
+          </div>
+        `).join('') || '<div class="empty">Regular season complete.</div>')
+      : ((s.schedule?.recentGames || []).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nfl')">
+            <div style="display:flex;align-items:center;gap:10px;"><span class="tag ${g.won ? 'tag-win' : 'tag-loss'}">${g.won ? 'W' : 'L'}</span>${crestHtml(g.opponent.logo, 'xs')}<span class="row-title">${esc(g.weekText)} · ${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</span></div>
+            <div class="mono" style="font-weight:600;">${esc(g.detScore)}–${esc(g.oppScore)}</div>
+          </div>
+        `).join('') || '<div class="empty">No recent games found.</div>');
+
+    return `
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">Games</div><div class="panel-sub">${gm === 'recent' ? 'Tap for NFL box score' : 'Remaining 2026 NFL schedule'}</div></div>
+            <div class="seg-bar">
+              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
+            </div>
+          </div>
+          <div class="list-rows">${gameRows}</div>
+        </div>
+        ${conf ? `
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">NFL Playoff Picture</div>
+              <div class="seg-bar">
+                <button class="seg-btn ${APP.ui.conf !== 'afc' ? 'active' : ''}" onclick="setConf('nfc')">NFC</button>
+                <button class="seg-btn ${APP.ui.conf === 'afc' ? 'active' : ''}" onclick="setConf('afc')">AFC</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table class="tbl">
+              <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">DIV</th><th class="num">PF</th><th class="num">PA</th><th class="num">DIFF</th></tr></thead>
+              <tbody>${conf.teams.map((t, i) => `
+                <tr class="${t.isLions ? 'hl' : ''} ${i === 0 || i === 6 ? 'cutline' : ''}">
+                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+                  <td class="num">${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}</td><td class="num">${esc(t.div)}</td><td class="num">${esc(t.pf)}</td><td class="num">${esc(t.pa)}</td>
+                  <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
+                </tr>`).join('')}</tbody>
+            </table></div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  if (tab === 'markets') return renderSharedMarkets(APP.cache.lions_markets, 'Lions', 'No active Lions markets.');
+
+  if (tab === 'stats') {
+    const r = APP.cache.lions_roster;
+    if (!r) return `<div class="skel" style="height:280px"></div>`;
+    const cat = APP.ui.lionsStatCat;
+    const rows = r.stats?.[cat] || [];
+    const fmtInt = (v) => Number.isFinite(Number(v)) ? Number(v).toLocaleString() : '0';
+    let tbl = '';
+    if (cat === 'passing') tbl = `<table class="tbl"><thead><tr><th>Player</th><th class="num">CMP/ATT</th><th class="num">CMP%</th><th class="num">YDS</th><th class="num">TD</th><th class="num">INT</th><th class="num">RTG</th><th class="num">ANY/A</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${p.comp}/${p.att}</td><td class="num">${p.compPct}%</td><td class="num accent">${fmtInt(p.yds)}</td><td class="num">${p.td}</td><td class="num">${p.ints}</td><td class="num">${p.rating}</td><td class="num pos-val">${p.anyA}</td></tr>`).join('')}</tbody></table>`;
+    else if (cat === 'rushing') tbl = `<table class="tbl"><thead><tr><th>Player</th><th class="num">ATT</th><th class="num">YDS</th><th class="num">YPC</th><th class="num">YPG</th><th class="num">TD</th><th class="num">LNG</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${p.att}</td><td class="num accent">${fmtInt(p.yds)}</td><td class="num pos-val">${p.ypc}</td><td class="num">${p.ypg}</td><td class="num">${p.td}</td><td class="num">${p.lng}</td></tr>`).join('')}</tbody></table>`;
+    else if (cat === 'receiving') tbl = `<table class="tbl"><thead><tr><th>Player</th><th class="num">REC</th><th class="num">TGT</th><th class="num">CTCH%</th><th class="num">YDS</th><th class="num">Y/TGT</th><th class="num">TD</th><th class="num">PPR/G</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${p.rec}</td><td class="num">${p.tgts}</td><td class="num">${p.catchPct}%</td><td class="num accent">${fmtInt(p.yds)}</td><td class="num pos-val">${p.ypt}</td><td class="num">${p.td}</td><td class="num">${p.pprPg}</td></tr>`).join('')}</tbody></table>`;
+    else tbl = `<table class="tbl"><thead><tr><th>Player</th><th>Pos</th><th class="num">TKL</th><th class="num">SACKS</th><th class="num">TFL</th><th class="num">PD</th><th class="num">INT</th><th class="num">FF</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${esc(p.name)}</td><td class="dim">${esc(p.position)}</td><td class="num">${p.tackles}</td><td class="num accent">${p.sacks}</td><td class="num">${p.tfl}</td><td class="num">${p.pd}</td><td class="num pos-val">${p.ints}</td><td class="num">${p.ff}</td></tr>`).join('')}</tbody></table>`;
+
+    const sortInj = (list) => [...(list || [])].sort((a, b) => {
+      const rank = (s) => {
+        const l = String(s || '').toLowerCase();
+        if (l.includes('out') || l.includes('ir') || l.includes('reserve')) return 0;
+        if (l.includes('doubt') || l.includes('quest')) return 1;
+        return 2;
+      };
+      return rank(a.status) - rank(b.status);
+    });
+
+    return `
+      <div class="stack">
+        ${(r.lionsInjuries?.length || r.nextOpponentInjuries?.injuries?.length) ? `
+          <div class="grid-2">
+            <div class="panel"><div class="panel-head"><div class="panel-title">Lions Injuries</div></div><div class="list-rows">${sortInj(r.lionsInjuries).slice(0, 8).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)} <span class="dim">${esc(i.position)}</span></div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean report</div>'}</div></div>
+            <div class="panel"><div class="panel-head"><div class="panel-title">${esc(r.nextOpponent?.shortName || 'Opponent')} Injuries</div></div><div class="list-rows">${sortInj(r.nextOpponentInjuries?.injuries).slice(0, 8).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)} <span class="dim">${esc(i.position)}</span></div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">None listed</div>'}</div></div>
+          </div>
+        ` : ''}
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">2026 Player Stats</div>
+            <div class="seg-bar">
+              ${['passing', 'rushing', 'receiving', 'defense'].map((c) => `<button class="seg-btn ${cat === c ? 'active' : ''}" onclick="setLionsStat('${c}')">${c[0].toUpperCase() + c.slice(1)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="table-wrap">${rows.length ? tbl : '<div class="empty">No stats available.</div>'}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'media') return renderSharedMedia(APP.cache.lions_videos, APP.cache.lions_podcasts, 'lions');
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache.lions_news, APP.cache.lions_socials, 'r/detroitlions');
+
+  if (tab === 'cap') {
+    const c = APP.cache.lions_cap;
+    if (!c) return `<div class="skel" style="height:260px"></div>`;
+    const th = c.thresholds;
+    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`l_${p.player}`));
+    const saved = sel.reduce((s, p) => s + (p.restructureSave || 0), 0);
+    return `
+      <div class="stack">
+        <div class="metrics-row">
+          <div class="metric"><div class="metric-label">2026 Cap Space</div><div class="metric-val pos-val">${fmtMoney(th.capSpace2026)}</div><div class="metric-sub">${esc(th.capSpaceRank)} in NFL</div></div>
+          <div class="metric"><div class="metric-label">Committed</div><div class="metric-val accent">${fmtMoney(th.activeCommitted)}</div><div class="metric-sub">Cap ${fmtMoney(th.nflSalaryCap)}</div></div>
+          <div class="metric"><div class="metric-label">2027 Proj. Space</div><div class="metric-val">${fmtMoney(th.projectedSpace2027 + saved)}</div><div class="metric-sub">${saved ? `+${fmtMoney(saved)} simulated` : 'Pre-restructure'}</div></div>
+          <div class="metric"><div class="metric-label">2028 Proj. Space</div><div class="metric-val">${fmtMoney(th.projectedSpace2028)}</div><div class="metric-sub">Long-term room</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">Contracts &amp; Restructure Simulator</div><div class="panel-sub">${saved ? `Simulated cap freed: +${fmtMoney(saved)}` : 'Check restructure-eligible contracts to simulate added cap space'}</div></div>
+            ${sel.length ? `<button class="quiet-btn" onclick="clearCalc()">Reset</button>` : ''}
+          </div>
+          <div class="table-wrap"><table class="tbl has-chk">
+            <thead><tr><th></th><th>Player</th><th class="num">2026</th><th class="num">2027</th><th class="num">Max Save</th><th>Status</th></tr></thead>
+            <tbody>${(c.payroll || []).map((p) => {
+              const chk = APP.ui.calcSelected.has(`l_${p.player}`);
+              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.restructureSave ? 'disabled' : ''} onchange="toggleCalc('l_${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.cap2026)}</td><td class="num">${fmtMoney(p.cap2027)}</td><td class="num pos-val">${p.restructureSave ? fmtMoney(p.restructureSave) : '—'}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
+            }).join('')}</tbody>
+          </table></div>
+        </div>
+      </div>
+    `;
+  }
+  return '';
+}
+
+// ---------- BOX SCORE / CRICKET SCORECARD MODAL (NBA, NFL, FOOTBALL, CRICKET) ----------
+let activeCricketSc = null;
+let activeCricketInnIdx = 0;
+
+function renderCricketScorecardBody() {
+  const sc = activeCricketSc;
+  const body = document.getElementById('boxModalBody');
+  if (!sc || !body) return;
+  const innings = sc.innings || [];
+  if (!innings.length) {
+    body.innerHTML = `<div class="empty">Scorecard populates once play begins.${sc.status ? `<div class="muted" style="margin-top:6px;">${esc(sc.status)}</div>` : ''}</div>`;
+    return;
+  }
+  const idx = Math.min(Math.max(0, activeCricketInnIdx), innings.length - 1);
+  const inn = innings[idx];
+  const ex = inn.extras || {};
+  const exParts = [
+    ex.byes ? `b ${ex.byes}` : '',
+    ex.legByes ? `lb ${ex.legByes}` : '',
+    ex.wides ? `w ${ex.wides}` : '',
+    ex.noBalls ? `nb ${ex.noBalls}` : '',
+    ex.penalty ? `p ${ex.penalty}` : ''
+  ].filter(Boolean).join(', ');
+
+  const summaryBanner = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border-radius:10px;background:var(--surface-subtle);border:1px solid var(--border);">
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${sc.isLive ? '<span class="tag tag-live">LIVE</span>' : '<span class="tag">' + esc(sc.format || 'Cricket') + '</span>'}
+          <span style="font-weight:600;font-size:0.86rem;">${esc(sc.status || sc.state || 'Match Summary')}</span>
+        </div>
+        ${sc.playerOfTheMatch ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">Player of the Match: <strong style="color:var(--text);">${esc(sc.playerOfTheMatch)}</strong></div>` : ''}
+        ${sc.toss ? `<div class="dim" style="font-size:0.72rem;margin-top:2px;">${esc(sc.toss)}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        ${sc.isLive ? `<button class="quiet-btn" onclick="openBox('${esc(sc.matchId)}','cricket',undefined,true)">Refresh</button>` : ''}
+        ${sc.cricbuzzUrl ? `<a class="quiet-btn" href="${esc(toAndroidIntent(sc.cricbuzzUrl, 'com.cricbuzz.android'))}"${IS_ANDROID ? '' : ' target="_blank" rel="noopener"'}>Cricbuzz ↗</a>` : ''}
+      </div>
+    </div>
+  `;
+
+  const innTabs = `
+    <div class="seg-bar" style="margin-bottom:14px;flex-wrap:wrap;">
+      ${innings.map((item, i) => `
+        <button class="seg-btn ${i === idx ? 'active' : ''}" onclick="setCricketInnings(${i})">
+          ${esc(item.teamShort)} · <span class="mono">${esc(item.scoreDisplay)}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  const batRows = (inn.batters || []).map((b) => {
+    const badges = `${b.isCaptain ? ' (c)' : ''}${b.isKeeper ? ' (wk)' : ''}`;
+    const notOut = b.isNotOut;
+    return `
+      <tr class="${notOut ? 'hl' : ''}">
+        <td>
+          <div style="font-weight:${notOut ? '600' : '500'};">${esc(b.name)}${esc(badges)}</div>
+          <div class="${notOut ? 'pos-val' : 'dim'}" style="font-size:0.69rem;white-space:normal;line-height:1.25;max-width:165px;">${esc(b.outDesc)}</div>
+        </td>
+        <td class="num ${b.runs >= 50 ? 'accent' : ''}" style="font-weight:600;">${b.runs}${notOut ? '*' : ''}</td>
+        <td class="num">${b.balls}</td>
+        <td class="num">${b.fours}</td>
+        <td class="num">${b.sixes}</td>
+        <td class="num">${esc(b.strikeRate)}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const bowlRows = (inn.bowlers || []).map((b) => `
+    <tr>
+      <td>${esc(b.name)}</td>
+      <td class="num">${esc(b.overs)}</td>
+      <td class="num">${b.maidens}</td>
+      <td class="num">${b.runs}</td>
+      <td class="num ${b.wickets >= 2 ? 'accent' : ''}" style="font-weight:${b.wickets >= 2 ? '600' : '400'};">${b.wickets}</td>
+      <td class="num">${esc(b.economy)}</td>
+    </tr>
+  `).join('');
+
+  const fowHtml = (inn.fallOfWickets || []).length ? `
+    <div style="margin-top:14px;">
+      <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;">Fall of Wickets</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        ${inn.fallOfWickets.map((w) => `<span class="tag mono" style="font-size:0.7rem;">${w.wktNbr}-${w.runs} ${esc(w.batName)} (${esc(w.overs)})</span>`).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  body.innerHTML = `
+    ${summaryBanner}
+    ${innTabs}
+    <div style="margin-bottom:18px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+        <div class="panel-title">${esc(inn.teamName)} Batting</div>
+        <span class="mono accent" style="font-size:0.84rem;font-weight:600;">${esc(inn.scoreDisplay)}${inn.runRate ? ` · RR ${esc(inn.runRate)}` : ''}</span>
+      </div>
+      <div class="table-wrap"><table class="tbl">
+        <thead><tr><th>Batter</th><th class="num">R</th><th class="num">B</th><th class="num">4s</th><th class="num">6s</th><th class="num">SR</th></tr></thead>
+        <tbody>${batRows}</tbody>
+      </table></div>
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px;font-size:0.75rem;color:var(--muted);padding:0 2px;">
+        <span>Extras: <strong style="color:var(--text);">${ex.total ?? 0}</strong>${exParts ? ` (${esc(exParts)})` : ''}</span>
+        <span class="mono">Total: <strong style="color:var(--text);">${esc(inn.scoreDisplay)}</strong></span>
+      </div>
+      ${(inn.didNotBat || []).length ? `<div class="dim" style="font-size:0.73rem;margin-top:6px;padding:0 2px;">Did not bat: ${esc(inn.didNotBat.join(', '))}</div>` : ''}
+      ${fowHtml}
+    </div>
+    ${bowlRows ? `
+      <div>
+        <div class="panel-title" style="margin-bottom:8px;">${esc(inn.bowlTeamName || 'Bowling')} Bowling</div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Bowler</th><th class="num">O</th><th class="num">M</th><th class="num">R</th><th class="num">W</th><th class="num">ECON</th></tr></thead>
+          <tbody>${bowlRows}</tbody>
+        </table></div>
+      </div>
+    ` : ''}
+  `;
+}
+
+window.setCricketInnings = (idx) => {
+  activeCricketInnIdx = idx;
+  renderCricketScorecardBody();
+};
+
+async function openBox(id, sport, league = 'eng.1', forceRefresh = false) {
+  const modal = document.getElementById('boxModal');
+  const title = document.getElementById('boxModalTitle');
+  const body = document.getElementById('boxModalBody');
+  modal.classList.remove('hidden');
+  title.textContent = sport === 'cricket' ? 'Loading Scorecard…' : 'Loading…';
+  body.innerHTML = `<div class="skel" style="height:220px"></div>`;
+  try {
+    if (sport === 'cricket') {
+      const sc = await apiGet(`/api/cricket/scorecard/${encodeURIComponent(id)}`, forceRefresh);
+      activeCricketSc = sc;
+      const inns = sc.innings || [];
+      activeCricketInnIdx = sc.isLive && inns.length ? inns.length - 1 : 0;
+      const scoreSummary = inns.map((i) => `${i.teamShort} ${i.scoreDisplay}`).join(' · ');
+      title.textContent = scoreSummary
+        ? `${scoreSummary}${sc.matchDesc ? ` · ${sc.matchDesc}` : ''}`
+        : `${sc.matchDesc || 'Cricket Scorecard'}${sc.series ? ` · ${sc.series}` : ''}`;
+      renderCricketScorecardBody();
+      return;
+    }
+
+    const endpoint = sport === 'nba' ? `/api/game/${id}` : sport === 'nfl' ? `/api/lions/game/${id}` : `/api/manutd/match/${id}?league=${encodeURIComponent(league)}`;
+    const g = await apiGet(endpoint, forceRefresh);
+    const a = g.competitors?.[0], b = g.competitors?.[1];
+    title.textContent = `${a?.abbr || ''} ${a?.score ?? ''} — ${b?.abbr || ''} ${b?.score ?? ''} · ${g.status || ''}`;
+
+    if (sport === 'nba') {
+      body.innerHTML = (g.boxTeams || []).map((bt) => `
+        <div style="margin-bottom:20px;">
+          <div class="panel-title" style="margin-bottom:8px;">${esc(bt.team.name)}</div>
+          <div class="table-wrap"><table class="tbl">
+            <thead><tr><th>Player</th><th class="num">MIN</th><th class="num">PTS</th><th class="num">REB</th><th class="num">AST</th><th class="num">FG</th><th class="num">3PT</th><th class="num">+/-</th><th class="num">TS%</th></tr></thead>
+            <tbody>${bt.players.filter((p) => !p.didNotPlay).map((p) => `<tr class="${p.starter ? 'hl' : ''}"><td>${esc(p.shortName)}</td><td class="num">${esc(p.min)}</td><td class="num accent">${p.pts}</td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${esc(p.fg)}</td><td class="num">${esc(p.tp)}</td><td class="num">${esc(p.plusMinus)}</td><td class="num">${p.tsPct}%</td></tr>`).join('')}</tbody>
+          </table></div>
+        </div>
+      `).join('') || `<div class="empty">Box score populates at tip-off · ${esc(g.venue)}</div>`;
+    } else if (sport === 'nfl') {
+      body.innerHTML = (g.boxTeams || []).map((bt) => `
+        <div style="margin-bottom:20px;">
+          <div class="panel-title" style="margin-bottom:8px;">${esc(bt.team.name)}</div>
+          ${bt.categories.map((cat) => `<div class="dim" style="font-size:0.72rem;text-transform:uppercase;margin:8px 0 4px;">${esc(cat.label)}</div><div class="table-wrap"><table class="tbl"><thead><tr><th>Player</th>${cat.keys.map((k) => `<th class="num">${esc(k)}</th>`).join('')}</tr></thead><tbody>${cat.athletes.map((at) => `<tr><td>${esc(at.shortName)}</td>${at.stats.map((s) => `<td class="num">${esc(s)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}
+        </div>
+      `).join('') || `<div class="empty">Box score populates at kickoff · ${esc(g.venue)}</div>`;
+    } else {
+      // Football match summary
+      const statsHtml = (g.teamStats || []).length === 2 ? `
+        <div class="grid-2" style="margin-bottom:16px;">
+          ${g.teamStats.map((ts) => `<div class="metric"><div class="metric-label">${esc(ts.name)}</div><div class="mono" style="margin-top:6px;">Poss ${esc(ts.possession)}% · Shots ${esc(ts.shots)} (${esc(ts.shotsOnTarget)} OT)</div><div class="metric-sub">Corners ${esc(ts.corners)} · Fouls ${esc(ts.fouls)} · YC ${esc(ts.yellowCards)}</div></div>`).join('')}
+        </div>` : '';
+      const eventsHtml = (g.keyEvents || []).length ? `<div class="panel-title" style="margin-bottom:8px;">Key Match Events</div><div class="list-rows" style="margin-bottom:16px;">${g.keyEvents.map((e) => `<div class="row-item"><span class="mono accent" style="width:46px;">${esc(e.clock)}</span><div class="row-main"><div class="row-title">${esc(e.text || e.type)}</div></div></div>`).join('')}</div>` : '';
+      const lineupsHtml = (g.rosters || []).length ? `<div class="grid-2">${g.rosters.map((r) => `<div><div class="panel-title" style="margin-bottom:6px;">${esc(r.teamName)} ${r.formation ? `(${esc(r.formation)})` : ''}</div><div class="list-rows">${r.starters.map((p) => `<div class="row-item" style="padding:6px 2px;"><span>${esc(p.name)}</span><span class="dim mono">#${esc(p.jersey)} ${esc(p.pos)}</span></div>`).join('')}</div></div>`).join('')}</div>` : '';
+      body.innerHTML = (statsHtml || eventsHtml || lineupsHtml) ? `${statsHtml}${eventsHtml}${lineupsHtml}` : `<div class="empty">Match stats &amp; lineups populate near kickoff · ${esc(g.venue)}</div>`;
+    }
+  } catch (err) {
+    body.innerHTML = `<div class="empty">Unable to load match details (${esc(err.message)}).</div>`;
+  }
+}
+
+function openVideo(videoId, titleText) {
+  document.getElementById('videoModalTitle').textContent = titleText;
+  document.getElementById('videoModalBody').innerHTML = `
+    <div class="yt-frame"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+  `;
+  document.getElementById('videoModal').classList.remove('hidden');
+}
+
+// ---------- AUDIO PLAYER ----------
+const audioEl = document.getElementById('audioEl');
+const speeds = [1, 1.25, 1.5, 2];
+let spIdx = 0;
+
+function playPod(teamKey, kind, idx, seekSec = 0) {
+  const data = APP.cache[`${teamKey}_podcasts`];
+  if (!data) return;
+  const list = kind === 'national' ? data.nationalMentions : (data.pistonsEpisodes || data.teamEpisodes || []);
+  const ep = list?.[idx];
+  if (!ep || !ep.audioUrl) { if (ep?.link) window.open(ep.link, '_blank', 'noopener'); return; }
+  document.getElementById('audioDock').classList.remove('hidden');
+  document.getElementById('audioArt').src = ep.artwork || '';
+  document.getElementById('audioShow').textContent = ep.showName + (seekSec > 0 ? ` · ${fmtSec(seekSec)}` : '');
+  document.getElementById('audioTitle').textContent = ep.title;
+  const go = () => { if (seekSec > 0) audioEl.currentTime = seekSec; audioEl.play().catch(() => {}); };
+  if (audioEl.src !== ep.audioUrl) { audioEl.src = ep.audioUrl; audioEl.addEventListener('loadedmetadata', go, { once: true }); audioEl.load(); }
+  else go();
+}
+
+audioEl.addEventListener('play', () => { document.getElementById('audioPlayPause').textContent = '⏸'; });
+audioEl.addEventListener('pause', () => { document.getElementById('audioPlayPause').textContent = '▶'; });
+audioEl.addEventListener('timeupdate', () => {
+  document.getElementById('audioCur').textContent = fmtSec(audioEl.currentTime);
+  document.getElementById('audioDur').textContent = audioEl.duration ? fmtSec(audioEl.duration) : '—';
+  if (audioEl.duration) document.getElementById('audioSeek').value = Math.floor((audioEl.currentTime / audioEl.duration) * 1000);
+});
+document.getElementById('audioPlayPause').addEventListener('click', () => audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause());
+document.getElementById('audioBack15').addEventListener('click', () => { audioEl.currentTime = Math.max(0, audioEl.currentTime - 15); });
+document.getElementById('audioFwd30').addEventListener('click', () => { audioEl.currentTime = Math.min(audioEl.duration || 99999, audioEl.currentTime + 30); });
+document.getElementById('audioSpeed').addEventListener('click', () => { spIdx = (spIdx + 1) % speeds.length; audioEl.playbackRate = speeds[spIdx]; document.getElementById('audioSpeed').textContent = `${speeds[spIdx]}x`; });
+document.getElementById('audioSeek').addEventListener('input', (e) => { if (audioEl.duration) audioEl.currentTime = (Number(e.target.value) / 1000) * audioEl.duration; });
+document.getElementById('audioClose').addEventListener('click', () => { audioEl.pause(); document.getElementById('audioDock').classList.add('hidden'); });
+
+// ---------- CLIENT SWR CACHE, PROGRESSIVE LOADER & PREFETCH ENGINE ----------
+const CLIENT_TTL_MS = 60 * 1000;
+const LS_MAX_AGE_MS = 30 * 60 * 1000;
+const LS_PREFIX = 'sportshub_c1_';
+const cacheTimes = {};
+const clientInflight = new Map();
+
+const ROUTE_MAP = {
+  hub: { overview: [['hub', '/api/hub']] },
+  pistons: {
+    overview: [['pistons_overview', '/api/overview']],
+    games: [['pistons_games', '/api/schedule'], ['pistons_standings', '/api/standings']],
+    markets: [['pistons_markets', '/api/markets']],
+    stats: [['pistons_roster', '/api/roster']],
+    media: [['pistons_videos', '/api/videos'], ['pistons_podcasts', '/api/podcasts']],
+    buzz: [['pistons_news', '/api/news'], ['pistons_socials', '/api/socials']],
+    cap: [['pistons_cap', '/api/cap']]
+  },
+  lions: {
+    overview: [['lions_overview', '/api/lions/overview']],
+    games: [['lions_games', '/api/lions/schedule'], ['lions_standings', '/api/lions/standings']],
+    markets: [['lions_markets', '/api/lions/markets']],
+    stats: [['lions_roster', '/api/lions/roster']],
+    media: [['lions_videos', '/api/lions/videos'], ['lions_podcasts', '/api/lions/podcasts']],
+    buzz: [['lions_news', '/api/lions/news'], ['lions_socials', '/api/lions/socials']],
+    cap: [['lions_cap', '/api/lions/cap']]
+  },
+  manutd: {
+    overview: [['manutd_overview', '/api/manutd/overview']],
+    games: [['manutd_overview', '/api/manutd/overview']],
+    markets: [['manutd_markets', '/api/manutd/markets']],
+    stats: [['manutd_roster', '/api/manutd/roster']],
+    media: [['manutd_videos', '/api/manutd/videos'], ['manutd_podcasts', '/api/manutd/podcasts']],
+    buzz: [['manutd_news', '/api/manutd/news'], ['manutd_socials', '/api/manutd/socials']],
+    cap: [['manutd_cap', '/api/manutd/cap']]
+  },
+  india: {
+    overview: [['india_overview', '/api/india/overview']],
+    games: [['india_overview', '/api/india/overview']],
+    markets: [['india_markets', '/api/india/markets']],
+    stats: [['india_overview', '/api/india/overview']],
+    media: [['india_videos', '/api/india/videos'], ['india_podcasts', '/api/india/podcasts']],
+    buzz: [['india_news', '/api/india/news'], ['india_socials', '/api/india/socials']],
+    cap: [['india_overview', '/api/india/overview']]
+  },
+  srh: {
+    overview: [['srh_overview', '/api/srh/overview']],
+    games: [['srh_overview', '/api/srh/overview']],
+    markets: [['srh_markets', '/api/srh/markets']],
+    stats: [['srh_overview', '/api/srh/overview']],
+    media: [['srh_videos', '/api/srh/videos'], ['srh_podcasts', '/api/srh/podcasts']],
+    buzz: [['srh_news', '/api/srh/news'], ['srh_socials', '/api/srh/socials']],
+    cap: [['srh_overview', '/api/srh/overview']]
+  }
+};
+
+function isUsefulClientPayload(key, data) {
+  if (!data || typeof data !== 'object') return false;
+  if (key.endsWith('_news')) return Array.isArray(data.articles) && data.articles.length > 0;
+  if (key.endsWith('_videos')) return Array.isArray(data.videos) && data.videos.length > 0;
+  if (key.endsWith('_podcasts')) {
+    return ((data.pistonsEpisodes?.length || 0) + (data.teamEpisodes?.length || 0) + (data.nationalMentions?.length || 0)) > 0;
+  }
+  if (key.endsWith('_socials')) return Array.isArray(data.reddit) && data.reddit.length > 0;
+  if (key === 'hub') return Array.isArray(data.news) && data.news.length > 0;
+  return true;
+}
+
+function hydrateClientCache() {
+  try {
+    const now = Date.now();
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(LS_PREFIX)) continue;
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const key = k.slice(LS_PREFIX.length);
+      if (parsed && parsed.data && (now - (parsed.ts || 0)) < LS_MAX_AGE_MS && isUsefulClientPayload(key, parsed.data)) {
+        APP.cache[key] = parsed.data;
+        cacheTimes[key] = parsed.ts || 0;
+      } else {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch { /* ignore storage quota/privacy mode */ }
+}
+
+function saveClientCache(key, data) {
+  if (!isUsefulClientPayload(key, data)) return;
+  try {
+    const serialized = JSON.stringify({ ts: Date.now(), data });
+    if (serialized.length < 320000) localStorage.setItem(LS_PREFIX + key, serialized);
+  } catch { /* ignore quota */ }
+}
+
+function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = null, expectedTab = null } = {}) {
+  const now = Date.now();
+  const hasData = Boolean(APP.cache[key]);
+  const isFresh = hasData && isUsefulClientPayload(key, APP.cache[key]) && (now - (cacheTimes[key] || 0)) < CLIENT_TTL_MS;
+  if (!force && isFresh) return Promise.resolve(APP.cache[key]);
+
+  if (!force && clientInflight.has(key)) {
+    const existing = clientInflight.get(key);
+    if (!silent) {
+      return existing.then((data) => {
+        if (!expectedTeam || (APP.team === expectedTeam && (expectedTeam === 'hub' || APP.tab === expectedTab))) {
+          renderCurrent();
+        }
+        return data;
+      });
+    }
+    return existing;
+  }
+
+  const req = apiGet(url, force).then((data) => {
+    if (isUsefulClientPayload(key, data) || !APP.cache[key]) {
+      APP.cache[key] = data;
+      cacheTimes[key] = isUsefulClientPayload(key, data) ? Date.now() : 0;
+      saveClientCache(key, data);
+    }
+    if (!silent && (!expectedTeam || (APP.team === expectedTeam && (expectedTeam === 'hub' || APP.tab === expectedTab)))) {
+      renderCurrent();
+    }
+    return data;
+  }).catch((err) => {
+    if (!silent) console.warn('Fetch warning:', key, err.message);
+    return APP.cache[key] || null;
+  }).finally(() => {
+    clientInflight.delete(key);
+  });
+
+  clientInflight.set(key, req);
+  return req;
+}
+
+function getPairsFor(team, tab) {
+  const map = ROUTE_MAP[team];
+  if (!map) return [];
+  return map[team === 'hub' ? 'overview' : tab] || [];
+}
+
+function prefetchRoute(team, tab = 'overview') {
+  const pairs = getPairsFor(team, tab);
+  for (const [key, url] of pairs) {
+    loadEndpoint(key, url, { silent: true });
+  }
+}
+
+let idleWarmTimer = null;
+function scheduleIdlePrefetch() {
+  if (idleWarmTimer) clearTimeout(idleWarmTimer);
+  idleWarmTimer = setTimeout(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (APP.team === 'hub') {
+      // Gently warm team overviews one at a time without bursting the server
+      ['pistons', 'lions', 'manutd', 'india', 'srh'].forEach((t, idx) => {
+        setTimeout(() => prefetchRoute(t, 'overview'), idx * 900);
+      });
+    } else {
+      // Warm lightweight adjacent tabs gently; heavy media/buzz tabs load on hover or click
+      const tabs = ['games', 'stats', 'markets'].filter((tb) => tb !== APP.tab);
+      tabs.forEach((tb, idx) => {
+        setTimeout(() => prefetchRoute(APP.team, tb), idx * 900);
+      });
+    }
+  }, 600);
+}
+
+// ---------- ROUTER & PROGRESSIVE RENDER ----------
+function renderCurrent() {
+  syncHeader();
+  const root = document.getElementById('appRoot');
+  if (APP.team === 'hub') root.innerHTML = renderHub();
+  else if (APP.team === 'pistons') root.innerHTML = renderPistons(APP.tab);
+  else if (APP.team === 'lions') root.innerHTML = renderLions(APP.tab);
+  else if (APP.team === 'manutd' && window.renderManUtd) root.innerHTML = window.renderManUtd(APP.tab);
+  else if (APP.team === 'india' && window.renderIndia) root.innerHTML = window.renderIndia(APP.tab);
+  else if (APP.team === 'srh' && window.renderSrh) root.innerHTML = window.renderSrh(APP.tab);
+  startCountdowns();
+}
+
+async function fetchForCurrent(force = false) {
+  const t = APP.team, tab = APP.tab;
+  const pairs = getPairsFor(t, tab);
+  // Fire every endpoint independently so each panel paints the millisecond its data arrives!
+  const tasks = pairs.map(([key, url]) =>
+    loadEndpoint(key, url, { force, silent: false, expectedTeam: t, expectedTab: tab })
+  );
+  await Promise.allSettled(tasks);
+  scheduleIdlePrefetch();
+}
+
+function goTeam(team) {
+  APP.team = team;
+  APP.tab = 'overview';
+  APP.ui.marketGameId = null;
+  APP.ui.videoCat = 'all';
+  APP.ui.videoPlayer = '';
+  APP.ui.search = '';
+  renderCurrent();
+  fetchForCurrent(false);
+}
+
+function goTab(tab) {
+  APP.tab = tab;
+  renderCurrent();
+  fetchForCurrent(false);
+}
+
+// Global handlers
+window.goTeam = goTeam;
+window.goTab = goTab;
+window.openBox = openBox;
+window.openVideo = openVideo;
+window.playPod = playPod;
+window.setHubSched = (m) => { APP.ui.hubSchedMode = m; renderCurrent(); };
+window.setGamesMode = (m) => { APP.ui.gamesMode = m; renderCurrent(); };
+window.setHubNews = (k) => { APP.ui.hubNewsFilter = k; renderCurrent(); };
+window.setConf = (c) => { APP.ui.conf = c; renderCurrent(); };
+window.setMarketGame = (id) => { APP.ui.marketGameId = id; renderCurrent(); };
+window.setMarketMetric = (m) => { APP.ui.marketMetric = m; renderCurrent(); };
+window.setPistonsStatMode = (m) => { APP.ui.pistonsStatMode = m; renderCurrent(); };
+window.sortPistons = (k) => {
+  if (APP.ui.pistonsSortKey === k) APP.ui.pistonsSortDir = APP.ui.pistonsSortDir === 'desc' ? 'asc' : 'desc';
+  else { APP.ui.pistonsSortKey = k; APP.ui.pistonsSortDir = k === 'name' ? 'asc' : 'desc'; }
+  renderCurrent();
+};
+window.setLionsStat = (c) => { APP.ui.lionsStatCat = c; renderCurrent(); };
+window.setMediaMode = (m) => { APP.ui.mediaMode = m; renderCurrent(); };
+window.setVideoCat = (c) => { APP.ui.videoCat = c; renderCurrent(); };
+window.setVideoPlayer = (p) => { APP.ui.videoPlayer = p; renderCurrent(); };
+window.setBuzzMode = (m) => { APP.ui.buzzMode = m; renderCurrent(); };
+window.setRedditCat = (c) => { APP.ui.redditCat = c; renderCurrent(); };
+window.setSearch = (q) => { APP.ui.search = q; renderCurrent(); };
+window.toggleCalc = (k) => { APP.ui.calcSelected.has(k) ? APP.ui.calcSelected.delete(k) : APP.ui.calcSelected.add(k); renderCurrent(); };
+window.clearCalc = () => { APP.ui.calcSelected.clear(); renderCurrent(); };
+
+// ---------- 2x2 ANDROID WIDGET STUDIO ----------
+const WIDGET_CFG = { mode: 'cards', liveOnly: false, transparent: false };
+
+function buildWidgetUrl() {
+  const q = new URLSearchParams();
+  if (WIDGET_CFG.mode === 'list') q.set('mode', 'list');
+  if (WIDGET_CFG.liveOnly) q.set('liveOnly', '1');
+  if (WIDGET_CFG.transparent) q.set('bg', 'transparent');
+  const qs = q.toString();
+  return `${location.origin}/widget${qs ? `?${qs}` : ''}`;
+}
+
+function copyWidgetText(text, btnId) {
+  navigator.clipboard?.writeText(text).catch(() => {});
+  const btn = document.getElementById(btnId);
+  if (btn) {
+    const prev = btn.textContent;
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = prev; }, 1600);
+  }
+}
+
+function renderWidgetStudio() {
+  const body = document.getElementById('widgetModalBody');
+  if (!body) return;
+  const wUrl = buildWidgetUrl();
+  const apiUrl = `${location.origin}/api/widget`;
+  body.innerHTML = `
+    <div class="widget-studio">
+      <div class="widget-preview-stage">
+        <div class="dim" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;">Live 2×2 Preview · Scroll Me</div>
+        <div class="widget-frame-2x2">
+          <iframe src="${esc(wUrl)}" title="2x2 Live Scores Widget Preview"></iframe>
+        </div>
+        <a class="quiet-btn" href="${esc(wUrl)}" target="_blank" rel="noopener">Open /widget ↗</a>
+      </div>
+
+      <div class="stack-sm">
+        <div>
+          <div class="dim" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Layout &amp; Options</div>
+          <div class="seg-bar">
+            <button class="seg-btn ${WIDGET_CFG.mode === 'cards' ? 'active' : ''}" onclick="setWidgetOpt('mode','cards')">Swipe Cards</button>
+            <button class="seg-btn ${WIDGET_CFG.mode === 'list' ? 'active' : ''}" onclick="setWidgetOpt('mode','list')">Compact List</button>
+            <button class="seg-btn ${!WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',false)">All 5 Teams</button>
+            <button class="seg-btn ${WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',true)">Live Only</button>
+            <button class="seg-btn ${WIDGET_CFG.transparent ? 'active' : ''}" onclick="setWidgetOpt('transparent',!WIDGET_CFG.transparent)">Transparent</button>
+          </div>
+        </div>
+
+        <div style="margin-top:4px;">
+          <div class="dim" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;">Widget URL (Paste into Android Web Widget)</div>
+          <div class="copy-row">
+            <input class="copy-input" type="text" readonly value="${esc(wUrl)}" onclick="this.select()" />
+            <button class="seg-btn active" id="copyWidgetUrlBtn" onclick="copyWidgetText('${esc(wUrl)}','copyWidgetUrlBtn')">Copy</button>
+          </div>
+        </div>
+
+        <div style="margin-top:4px;">
+          <div class="dim" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;">How to Pin on Android Home Screen</div>
+          <ol class="step-list">
+            <li>Install a free web-widget app from Google Play (e.g. <strong>Web Widget</strong>, <strong>HTML/Web Widget</strong>, or <strong>Meta Widget</strong>).</li>
+            <li>Long-press your home screen → <strong>Widgets</strong> → place a <strong>2×2</strong> widget.</li>
+            <li>Paste the <strong>Widget URL</strong> above and enable scrolling/touch. Live games auto-pin to the top and refresh every 25s.</li>
+          </ol>
+        </div>
+
+        <div style="margin-top:4px;padding-top:10px;border-top:1px solid var(--border);">
+          <div class="dim" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.06em;">KWGT / Tasker JSON Endpoint</div>
+          <div class="copy-row">
+            <input class="copy-input" type="text" readonly value="${esc(apiUrl)}" onclick="this.select()" />
+            <button class="quiet-btn" id="copyWidgetApiBtn" onclick="copyWidgetText('${esc(apiUrl)}','copyWidgetApiBtn')">Copy JSON</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openWidgetStudio() {
+  document.getElementById('widgetModal').classList.remove('hidden');
+  renderWidgetStudio();
+}
+
+window.setWidgetOpt = (k, v) => { WIDGET_CFG[k] = v; renderWidgetStudio(); };
+window.copyWidgetText = copyWidgetText;
+
+// Bootstrap
+document.addEventListener('DOMContentLoaded', () => {
+  hydrateClientCache();
+
+  // Support deep links from the 2x2 home screen widget (e.g., /?team=pistons)
+  const urlTeam = new URLSearchParams(location.search).get('team');
+  if (urlTeam && TEAM_META[urlTeam]) {
+    APP.team = urlTeam;
+    APP.tab = 'overview';
+  }
+
+  document.getElementById('brandHome').addEventListener('click', () => goTeam('hub'));
+  document.getElementById('widgetModalBtn')?.addEventListener('click', openWidgetStudio);
+  const teamSwitchEl = document.getElementById('teamSwitch');
+  teamSwitchEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.ts-btn');
+    if (b) goTeam(b.dataset.team);
+  });
+  // Instant hover & touchstart prefetch on team tabs
+  const onTeamIntent = (e) => {
+    const b = e.target.closest('.ts-btn');
+    if (b && b.dataset.team && b.dataset.team !== APP.team) prefetchRoute(b.dataset.team, 'overview');
+  };
+  teamSwitchEl.addEventListener('pointerenter', onTeamIntent, true);
+  teamSwitchEl.addEventListener('touchstart', onTeamIntent, { passive: true });
+
+  const subnavEl = document.getElementById('subnav');
+  subnavEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.sub-tab');
+    if (b) goTab(b.dataset.tab);
+  });
+  // Instant hover & touchstart prefetch on section tabs
+  const onTabIntent = (e) => {
+    const b = e.target.closest('.sub-tab');
+    if (b && b.dataset.tab && b.dataset.tab !== APP.tab) prefetchRoute(APP.team, b.dataset.tab);
+  };
+  subnavEl.addEventListener('pointerenter', onTabIntent, true);
+  subnavEl.addEventListener('touchstart', onTabIntent, { passive: true });
+
+  document.getElementById('accentToggle').addEventListener('click', () => {
+    if (APP.team === 'pistons') {
+      APP.pistonsAccent = APP.pistonsAccent === 'pistons-teal' ? 'pistons-classic' : 'pistons-teal';
+      localStorage.setItem('pc_accent', APP.pistonsAccent);
+    } else if (APP.team === 'lions') {
+      APP.lionsAccent = APP.lionsAccent === 'lions-honolulu' ? 'lions-black' : 'lions-honolulu';
+      localStorage.setItem('lc_accent', APP.lionsAccent);
+    }
+    syncHeader();
+  });
+  document.getElementById('refreshBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('refreshBtn');
+    btn.classList.add('spinning');
+    await fetchForCurrent(true);
+    btn.classList.remove('spinning');
+  });
+  document.querySelectorAll('[data-close]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.close;
+      document.getElementById(id).classList.add('hidden');
+      if (id === 'videoModal') document.getElementById('videoModalBody').innerHTML = '';
+    });
+  });
+  document.querySelectorAll('.modal-backdrop').forEach((bg) => {
+    bg.addEventListener('click', (e) => {
+      if (e.target === bg) {
+        bg.classList.add('hidden');
+        if (bg.id === 'videoModal') document.getElementById('videoModalBody').innerHTML = '';
+      }
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      document.getElementById('boxModal').classList.add('hidden');
+      document.getElementById('videoModal').classList.add('hidden');
+      document.getElementById('widgetModal').classList.add('hidden');
+      document.getElementById('videoModalBody').innerHTML = '';
+    }
+  });
+
+  renderCurrent();
+  fetchForCurrent(false);
+  setInterval(updateSyncText, 15000);
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && (APP.team === 'hub' || APP.tab === 'overview' || APP.tab === 'games' || APP.tab === 'markets')) {
+      fetchForCurrent(false);
+    }
+  }, 60000);
+});

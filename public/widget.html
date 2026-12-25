@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SportsHub — 2×2 Live Scores Widget</title>
+  <link rel="icon" type="image/png" href="/favicon.png?v=13" />
+  <meta name="theme-color" content="#090a0d" />
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #13161d;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f3f4f6;
+      --muted: #8b92a0;
+      --dim: #5e6573;
+      --live: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    body.transparent { background: transparent; }
+    body.transparent .shell { background: rgba(11, 13, 18, 0.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+    .shell {
+      position: relative;
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      background: var(--bg);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    /* Ultra-compact Top Status Bar */
+    .topbar {
+      flex: 0 0 auto;
+      height: 28px;
+      padding: 0 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--muted);
+    }
+    .status-pill { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+    .dot.live { background: var(--live); box-shadow: 0 0 8px var(--live); animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .top-actions { display: flex; align-items: center; gap: 6px; }
+    .mini-btn {
+      border: 0; background: rgba(255, 255, 255, 0.07); color: var(--muted);
+      border-radius: 5px; height: 18px; padding: 0 6px; font-size: 10px; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .mini-btn:active { color: #fff; background: rgba(255, 255, 255, 0.16); }
+    .mini-btn.spin svg { animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Scrollable Viewport */
+    .scroller {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .scroller::-webkit-scrollbar { display: none; }
+    .scroller.cards-mode { scroll-snap-type: y mandatory; }
+
+    /* Card Snap Mode (1 crisp team per 2x2 viewport, scroll vertically across all 5 teams) */
+    .w-card {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      height: 100%;
+      min-height: 120px;
+      padding: 10px 16px 10px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-decoration: none;
+      color: inherit;
+      position: relative;
+      border-bottom: 1px solid var(--border);
+    }
+    .w-card:last-child { border-bottom: 0; }
+    .w-card::before {
+      content: '';
+      position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--team-accent, var(--accent));
+    }
+
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .team-id { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .crest {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .crest img { width: 16px; height: 16px; object-fit: contain; display: block; }
+    .t-name { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .badge {
+      font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 2px 5px; border-radius: 4px; flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.08); color: var(--muted);
+    }
+    .badge.live { background: rgba(239, 68, 68, 0.22); color: #f87171; }
+
+    /* Live Scoreboard Center */
+    .live-box {
+      display: flex; flex-direction: column; gap: 4px; margin: 4px 0;
+    }
+    .score-line {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .score-side { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; }
+    .score-side img { width: 15px; height: 15px; object-fit: contain; }
+    .score-num {
+      font-family: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+      font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .cricket-live {
+      font-size: 12px; font-weight: 600; line-height: 1.3;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+
+    /* Upcoming Center */
+    .next-box { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+    .next-match { font-size: 13px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .countdown {
+      font-family: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+      font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums;
+      color: var(--team-accent, var(--accent));
+    }
+
+    .card-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 10px; color: var(--dim);
+    }
+    .foot-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Compact List Mode (?mode=list) */
+    .w-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-decoration: none; color: inherit;
+      position: relative;
+    }
+    .w-row:last-child { border-bottom: 0; }
+    .w-row.is-live { background: rgba(239, 68, 68, 0.08); }
+    .w-row-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+    .w-row-info { min-width: 0; }
+    .w-row-title { font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .w-row-sub { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .w-row-right { text-align: right; flex: 0 1 48%; min-width: 0; max-width: 48%; }
+    .w-row-val {
+      font-family: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
+      font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .w-row-val.live { color: #f87171; }
+    .w-row-time { font-size: 9px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Vertical Page Dots (Card Mode) */
+    .pager {
+      position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none; z-index: 5;
+    }
+    .pager i {
+      width: 4px; height: 4px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.22); transition: all 0.15s ease;
+    }
+    .pager i.active { height: 10px; border-radius: 4px; background: var(--text); }
+
+    .empty-box {
+      height: 100%; padding: 14px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; gap: 6px;
+      color: var(--muted); font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <span class="status-pill">
+        <i class="dot" id="statusDot"></i>
+        <span id="statusText">SportsHub</span>
+      </span>
+      <div class="top-actions">
+        <button class="mini-btn" id="modeToggle" title="Switch Cards / List">List</button>
+        <button class="mini-btn" id="refreshBtn" aria-label="Refresh">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="scroller cards-mode" id="scroller">
+      <div class="empty-box">Loading live scores…</div>
+    </div>
+    <div class="pager" id="pager"></div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    let mode = params.get('mode') === 'list' ? 'list' : 'cards';
+    const liveOnly = params.get('liveOnly') === '1' || params.get('liveOnly') === 'true';
+    const teamParam = params.get('team') || '';
+    if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
+
+    const LS_KEY = 'sportshub_widget_v1';
+    let state = null;
+    let countdownTimer = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function fmtCountdown(iso) {
+      if (!iso) return 'TBA';
+      const diff = new Date(iso).getTime() - Date.now();
+      if (diff <= 0) return 'Starting';
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function fmtShortDate(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' +
+        d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function tickCountdowns() {
+      document.querySelectorAll('[data-tip]').forEach((el) => {
+        el.textContent = fmtCountdown(el.getAttribute('data-tip'));
+      });
+    }
+
+    function updatePager() {
+      const scroller = document.getElementById('scroller');
+      const dots = document.querySelectorAll('#pager i');
+      if (!dots.length || mode !== 'cards') return;
+      const h = scroller.clientHeight || 1;
+      const idx = Math.max(0, Math.min(dots.length - 1, Math.round(scroller.scrollTop / h)));
+      dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+    }
+
+    function render() {
+      const scroller = document.getElementById('scroller');
+      const pager = document.getElementById('pager');
+      const dot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const modeBtn = document.getElementById('modeToggle');
+
+      modeBtn.textContent = mode === 'cards' ? 'List' : 'Cards';
+      scroller.classList.toggle('cards-mode', mode === 'cards');
+
+      if (!state) return;
+      const teams = state.teams || [];
+      const liveCount = state.liveCount || 0;
+
+      dot.classList.toggle('live', liveCount > 0);
+      statusText.textContent = liveCount > 0 ? `LIVE · ${liveCount}` : (liveOnly ? 'No Live Games' : 'SportsHub · 5');
+
+      if (!teams.length) {
+        scroller.innerHTML = `<div class="empty-box"><div>No ongoing matches right now.</div><a href="/" target="_top" style="color:var(--accent);text-decoration:none;font-weight:600;">Open SportsHub ↗</a></div>`;
+        pager.innerHTML = '';
+        return;
+      }
+
+      if (mode === 'list') {
+        pager.innerHTML = '';
+        scroller.innerHTML = teams.map((t) => {
+          const rightTop = t.isLive
+            ? (t.live?.away ? `${esc(t.live.away.abbr)} ${esc(t.live.away.score)}–${esc(t.live.home.score)} ${esc(t.live.home.abbr)}` : 'LIVE')
+            : (t.next?.date ? `<span data-tip="${esc(t.next.date)}">${esc(fmtCountdown(t.next.date))}</span>` : 'TBA');
+          const rightSub = t.isLive ? esc(t.live?.statusDetail || 'LIVE') : esc(t.next?.label || t.record || '');
+          const leftSub = t.isLive && !t.live?.away ? esc(t.live?.summary || t.sport) : esc(t.record || t.sport);
+          return `
+            <a class="w-row ${t.isLive ? 'is-live' : ''}" href="${esc(t.deepLink)}" target="_top">
+              <div class="w-row-left">
+                <span class="crest"><img src="${esc(t.logo)}" alt="" /></span>
+                <div class="w-row-info">
+                  <div class="w-row-title">${esc(t.shortName)}</div>
+                  <div class="w-row-sub">${leftSub}</div>
+                </div>
+              </div>
+              <div class="w-row-right">
+                <div class="w-row-val ${t.isLive ? 'live' : ''}" style="${t.isLive ? '' : `color:${esc(t.accent)}`}">${rightTop}</div>
+                <div class="w-row-time">${rightSub}</div>
+              </div>
+            </a>
+          `;
+        }).join('');
+      } else {
+        scroller.innerHTML = teams.map((t) => {
+          let centerHtml = '';
+          let footLeft = '';
+          let footRight = esc(t.sport);
+
+          if (t.isLive && t.live) {
+            if (t.live.away && t.live.home) {
+              centerHtml = `
+                <div class="live-box">
+                  <div class="score-line">
+                    <span class="score-side">${t.live.away.logo ? `<img src="${esc(t.live.away.logo)}" alt=""/>` : ''}${esc(t.live.away.abbr)}</span>
+                    <span class="score-num">${esc(t.live.away.score)}</span>
+                  </div>
+                  <div class="score-line">
+                    <span class="score-side">${t.live.home.logo ? `<img src="${esc(t.live.home.logo)}" alt=""/>` : ''}${esc(t.live.home.abbr)}</span>
+                    <span class="score-num">${esc(t.live.home.score)}</span>
+                  </div>
+                </div>
+              `;
+            } else {
+              centerHtml = `<div class="live-box"><div class="cricket-live">${esc(t.live.summary || 'Match in progress')}</div></div>`;
+            }
+            footLeft = esc(t.live.broadcast || 'Live now');
+            footRight = esc(t.live.statusDetail || 'LIVE');
+          } else if (t.next) {
+            centerHtml = `
+              <div class="next-box">
+                <div class="next-match">${esc(t.next.label)}</div>
+                <div class="countdown" data-tip="${esc(t.next.date)}">${esc(fmtCountdown(t.next.date))}</div>
+              </div>
+            `;
+            footLeft = t.last?.result ? `Last: ${esc(t.last.result)} ${t.last.isHome ? 'vs' : '@'} ${esc(t.last.opponentAbbr)}` : esc(fmtShortDate(t.next.date));
+            footRight = esc(t.next.broadcast || fmtShortDate(t.next.date));
+          } else {
+            centerHtml = `<div class="next-box"><div class="next-match">Schedule TBA</div></div>`;
+            footLeft = esc(t.record);
+          }
+
+          return `
+            <a class="w-card" style="--team-accent:${esc(t.accent)}" href="${esc(t.deepLink)}" target="_top">
+              <div class="card-head">
+                <div class="team-id">
+                  <span class="crest"><img src="${esc(t.logo)}" alt="" /></span>
+                  <div style="min-width:0;">
+                    <div class="t-name">${esc(t.shortName)}</div>
+                    <div class="t-sub">${esc(t.record)}</div>
+                  </div>
+                </div>
+                <span class="badge ${t.isLive ? 'live' : ''}">${t.isLive ? esc(t.live?.statusDetail || 'LIVE') : esc(t.sport)}</span>
+              </div>
+              ${centerHtml}
+              <div class="card-foot">
+                <span class="foot-ellipsis">${footLeft}</span>
+                <span style="flex-shrink:0;">${footRight}</span>
+              </div>
+            </a>
+          `;
+        }).join('');
+
+        pager.innerHTML = teams.length > 1
+          ? teams.map((_, i) => `<i class="${i === 0 ? 'active' : ''}"></i>`).join('')
+          : '';
+        updatePager();
+      }
+
+      if (countdownTimer) clearInterval(countdownTimer);
+      tickCountdowns();
+      countdownTimer = setInterval(tickCountdowns, 1000);
+    }
+
+    async function fetchScores(force = false) {
+      const btn = document.getElementById('refreshBtn');
+      if (force) btn.classList.add('spin');
+      try {
+        const q = new URLSearchParams();
+        if (liveOnly) q.set('liveOnly', '1');
+        if (teamParam) q.set('team', teamParam);
+        if (force) q.set('refresh', '1');
+        const url = `/api/widget${q.toString() ? `?${q.toString()}` : ''}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        state = await res.json();
+        try { localStorage.setItem(LS_KEY, JSON.stringify({ ts: Date.now(), state })); } catch {}
+        render();
+      } catch {
+        // Keep cached state if network momentarily drops
+      } finally {
+        btn.classList.remove('spin');
+      }
+    }
+
+    // Hydrate instantly from localStorage for 0ms paint
+    try {
+      const cached = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      if (cached?.state && (Date.now() - cached.ts) < 30 * 60 * 1000 && !liveOnly && !teamParam) {
+        state = cached.state;
+        render();
+      }
+    } catch {}
+
+    document.getElementById('scroller').addEventListener('scroll', updatePager, { passive: true });
+    document.getElementById('modeToggle').addEventListener('click', () => {
+      mode = mode === 'cards' ? 'list' : 'cards';
+      render();
+    });
+    document.getElementById('refreshBtn').addEventListener('click', () => fetchScores(true));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') fetchScores(false);
+    });
+
+    fetchScores(false);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') fetchScores(false);
+    }, 25000);
+  </script>
+</body>
+</html>

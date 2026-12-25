@@ -1,0 +1,177 @@
+{
+  "entities": {
+    "OddsHistory": {
+      "title": "Game Betting Market History",
+      "description": "Server-collected sportsbook and prediction market line movement snapshots for a Detroit Pistons matchup.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "description": "ESPN event ID for the matchup",
+          "maxLength": 64
+        },
+        "matchup": {
+          "type": "string",
+          "description": "Display matchup label (e.g. DET @ ATL)",
+          "maxLength": 120
+        },
+        "gameDate": {
+          "type": "string",
+          "description": "ISO timestamp of tip-off",
+          "maxLength": 64
+        },
+        "opponent": {
+          "type": "string",
+          "description": "Opponent team name",
+          "maxLength": 80
+        },
+        "isHome": {
+          "type": "boolean",
+          "description": "Whether Detroit is the home team"
+        },
+        "provider": {
+          "type": "string",
+          "description": "Primary sportsbook provider name",
+          "maxLength": 80
+        },
+        "opening": {
+          "type": "object",
+          "description": "Opening line values (spread, total, detMl, oppMl, detWinProb)"
+        },
+        "latest": {
+          "type": "object",
+          "description": "Most recent line values"
+        },
+        "points": {
+          "type": "array",
+          "description": "Chronological array of timestamped line progression snapshots"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update",
+          "maxLength": 64
+        }
+      },
+      "required": ["gameId", "matchup", "points", "updatedAt"]
+    },
+    "FuturesHistory": {
+      "title": "Season Futures Progression",
+      "description": "Server-collected Polymarket prediction market probabilities for Detroit Pistons season futures over time.",
+      "type": "object",
+      "properties": {
+        "marketId": {
+          "type": "string",
+          "description": "Unique market identifier",
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Market question title",
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Futures category (championship, conference, division, playoffs, awards, game)",
+          "maxLength": 40
+        },
+        "url": {
+          "type": "string",
+          "description": "Link to the prediction market",
+          "maxLength": 400
+        },
+        "latestProb": {
+          "type": "number",
+          "description": "Latest implied probability (0 to 100)"
+        },
+        "volume": {
+          "type": "number",
+          "description": "Trading volume in USD"
+        },
+        "points": {
+          "type": "array",
+          "description": "Chronological array of probability snapshots"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update",
+          "maxLength": 64
+        }
+      },
+      "required": ["marketId", "title", "latestProb", "points", "updatedAt"]
+    },
+    "FeedSnapshot": {
+      "title": "Aggregated Feed Cache Snapshot",
+      "description": "Server-cached snapshot of live aggregated Pistons data (news, videos, podcasts, socials, standings, stats).",
+      "type": "object",
+      "properties": {
+        "section": {
+          "type": "string",
+          "description": "Section identifier",
+          "maxLength": 40
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured feed payload"
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Count of items stored"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of snapshot",
+          "maxLength": 64
+        }
+      },
+      "required": ["section", "payload", "updatedAt"]
+    },
+    "CapAssets": {
+      "title": "Team Salary Cap and Draft Assets",
+      "description": "Detroit Pistons multi-year payroll, NBA cap thresholds, and future draft pick inventory.",
+      "type": "object",
+      "properties": {
+        "season": {
+          "type": "string",
+          "description": "NBA season label",
+          "maxLength": 20
+        },
+        "thresholds": {
+          "type": "object",
+          "description": "Salary cap, luxury tax, first apron, second apron figures"
+        },
+        "payroll": {
+          "type": "array",
+          "description": "Player contract entries"
+        },
+        "draftPicks": {
+          "type": "array",
+          "description": "Future first and second round draft pick entries"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update",
+          "maxLength": 64
+        }
+      },
+      "required": ["season", "thresholds", "payroll", "draftPicks", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/oddsHistory/{gameId}": {
+      "schema": "OddsHistory",
+      "description": "Server-managed historical sportsbook and win-probability line movement per Pistons game."
+    },
+    "/futuresHistory/{marketId}": {
+      "schema": "FuturesHistory",
+      "description": "Server-managed historical prediction market futures probabilities for Detroit Pistons."
+    },
+    "/feedSnapshots/{section}": {
+      "schema": "FeedSnapshot",
+      "description": "Server-managed cached live feed snapshots for fast cold starts and resilience."
+    },
+    "/capAssets/{docId}": {
+      "schema": "CapAssets",
+      "description": "Server-managed Detroit Pistons salary cap sheet and future draft pick war chest."
+    }
+  }
+}

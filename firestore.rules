@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Assumed Data Model (Server-Owned Collections — Pistons Corner):
+// All collections are written and read exclusively by the Express backend using
+// firebase-admin/firestore. The browser client never connects to Firestore
+// directly and consumes only read-only backend REST endpoints (/api/*).
+// No user accounts, login, or PII are stored in this database.
+//
+// 1. Collection /oddsHistory/{gameId}
+//    Fields: gameId (string <= 64), matchup (string <= 120), gameDate (string <= 64),
+//    opponent (string <= 80), opponentAbbr (string <= 16), opponentLogo (string <= 500),
+//    isHome (bool), status (string <= 32), provider (string <= 80), opening (map),
+//    latest (map), points (list <= 96), updatedAt (string <= 64).
+// 2. Collection /futuresHistory/{marketId}
+//    Fields: marketId (string <= 120), title (string <= 200), category (string <= 40),
+//    url (string <= 400), latestProb (number), volume (number), change24h (number/null),
+//    points (list <= 96), updatedAt (string <= 64).
+// 3. Collection /feedSnapshots/{section}
+//    Fields: section (string <= 40), payload (map), itemCount (int), updatedAt (string <= 64).
+// 4. Collection /capAssets/{docId}
+//    Fields: season (string <= 20), sourceNote (string <= 200), thresholds (map),
+//    payroll (list <= 30), draftPicks (list <= 20), updatedAt (string <= 64).
+//
+// Access Matrix (Direct Client SDK Access):
+// - /oddsHistory/{gameId}:     get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /futuresHistory/{marketId}: get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /feedSnapshots/{section}:   get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /capAssets/{docId}:         get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /{document=**}:             get/list/create/update/delete -> NONE (default deny)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /oddsHistory/{gameId} {
+      allow read, write: if false;
+    }
+
+    match /futuresHistory/{marketId} {
+      allow read, write: if false;
+    }
+
+    match /feedSnapshots/{section} {
+      allow read, write: if false;
+    }
+
+    match /capAssets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+*.log
+.DS_Store
+
+# Personal Firebase / GCP project config (optional — app runs in RAM mode without it)
+.firebaserc
+firebase-applet-config.json
