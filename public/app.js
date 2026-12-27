@@ -434,10 +434,12 @@ function renderSharedMedia(vidsData, podsData, teamKey) {
 
 function renderSharedBuzz(newsData, socialsData, subredditLabel) {
   const mode = APP.ui.buzzMode;
+  const wireCount = socialsData?.beatWire?.length || 0;
   const header = `
     <div class="panel-head">
       <div class="seg-bar">
         <button class="seg-btn ${mode === 'news' ? 'active' : ''}" onclick="setBuzzMode('news')">Beat News</button>
+        <button class="seg-btn ${mode === 'wire' ? 'active' : ''}" onclick="setBuzzMode('wire')">Journalists${wireCount ? ` <span class="mono dim" style="font-size:0.7rem;">${wireCount}</span>` : ''}</button>
         <button class="seg-btn ${mode === 'reddit' ? 'active' : ''}" onclick="setBuzzMode('reddit')">${esc(subredditLabel)}</button>
         <button class="seg-btn ${mode === 'rumors' ? 'active' : ''}" onclick="setBuzzMode('rumors')">Trade &amp; Rumors</button>
       </div>
@@ -460,6 +462,39 @@ function renderSharedBuzz(newsData, socialsData, subredditLabel) {
           <span class="dim">↗</span>
         </a>
       `).join('') || '<div class="empty">No headlines found.</div>'}</div>`;
+    }
+  } else if (mode === 'wire') {
+    if (!socialsData) body = `<div class="skel-msg">Loading journalist posts…</div>`;
+    else {
+      const posts = socialsData.beatWire || [];
+      body = `<div class="list-rows">${posts.map((p) => {
+        const initials = String(p.authorName || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+        const avatarHtml = p.avatar
+          ? `<img class="wire-avatar" src="${esc(p.avatar)}" alt="" loading="lazy"/>`
+          : `<span class="wire-avatar wire-avatar-fallback">${esc(initials)}</span>`;
+        const stats = [
+          p.likes ? `♥ ${p.likes}` : '',
+          p.reposts ? `↻ ${p.reposts}` : '',
+          p.replies ? `💬 ${p.replies}` : ''
+        ].filter(Boolean).join(' · ');
+        return `
+          <a class="wire-card" href="${esc(p.url)}" target="_blank" rel="noopener">
+            <div class="wire-head">
+              <div class="wire-author">
+                ${avatarHtml}
+                <div style="min-width:0;">
+                  <div class="wire-name">${esc(p.authorName)} <span class="tag" style="margin-left:4px;">${esc(p.outlet)}</span></div>
+                  <div class="wire-meta">${esc(p.handle)} · ${esc(fmtRel(p.createdAt))}</div>
+                </div>
+              </div>
+              <span class="dim" style="font-size:0.78rem;">↗</span>
+            </div>
+            <div class="wire-text">${esc(p.text)}</div>
+            ${p.embedTitle ? `<div class="wire-embed">🔗 ${esc(p.embedTitle)}</div>` : ''}
+            ${stats ? `<div class="wire-stats mono">${esc(stats)}</div>` : ''}
+          </a>
+        `;
+      }).join('') || '<div class="empty">No recent journalist posts right now.</div>'}</div>`;
     }
   } else if (mode === 'reddit') {
     if (!socialsData) body = `<div class="skel-msg">Loading community posts…</div>`;
@@ -1349,7 +1384,7 @@ document.getElementById('audioClose').addEventListener('click', () => { audioEl.
 // ---------- CLIENT SWR CACHE, PROGRESSIVE LOADER & PREFETCH ENGINE ----------
 const CLIENT_TTL_MS = 60 * 1000;
 const LS_MAX_AGE_MS = 30 * 60 * 1000;
-const LS_PREFIX = 'sportshub_c2_';
+const LS_PREFIX = 'sportshub_c3_';
 const cacheTimes = {};
 const clientInflight = new Map();
 

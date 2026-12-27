@@ -50,8 +50,17 @@ const {
   collectAndGetNinersMarkets, fetchNinersNews, fetchNinersVideos, fetchNinersPodcasts, fetchNinersSocials, getOrSeedNinersCap
 } = require('./lib/bayArea');
 
+// Live Journalist & Beat-Writer Wire
+const { fetchTeamBeatWire } = require('./lib/beatWire');
+
 // Top-Level All-Teams Hub
 const { fetchManUtdSummary, fetchIndiaCricketSummary, fetchSrhSummary, buildUnifiedHub } = require('./lib/hub');
+
+async function withBeatWire(teamKey, fetcher) {
+  const base = await fetcher();
+  const beatWire = await fetchTeamBeatWire(teamKey, base?.reddit || [], base?.bluesky || []).catch(() => []);
+  return { ...base, beatWire };
+}
 
 const app = express();
 app.use(compression());
@@ -78,7 +87,9 @@ function hasUsefulContent(key, data) {
   if (key === 'videos' || key.endsWith('_videos')) return Array.isArray(data.videos) && data.videos.length > 0;
   if (key === 'podcasts') return (data.pistonsEpisodes?.length || 0) + (data.nationalMentions?.length || 0) > 0;
   if (key.endsWith('_podcasts')) return (data.teamEpisodes?.length || 0) + (data.nationalMentions?.length || 0) > 0;
-  if (key === 'socials' || key.endsWith('_socials')) return Array.isArray(data.reddit) && data.reddit.length > 0;
+  if (key === 'socials' || key.endsWith('_socials')) {
+    return (Array.isArray(data.reddit) && data.reddit.length > 0) || (Array.isArray(data.beatWire) && data.beatWire.length > 0);
+  }
   if (key.startsWith('hub_')) return Array.isArray(data.news) && data.news.length > 0;
   if (key === 'roster' || key.endsWith('_roster')) {
     return (Array.isArray(data.players) && data.players.length > 0) || (Number(data.rosterCount) > 0);
@@ -501,7 +512,7 @@ app.get('/api/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/socials', async (req, res) => {
-  try { res.json(await getCachedSection('socials', 240000, fetchPistonsSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('socials', 240000, () => withBeatWire('pistons', fetchPistonsSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/news', async (req, res) => {
@@ -586,7 +597,7 @@ app.get('/api/lions/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/lions/socials', async (req, res) => {
-  try { res.json(await getCachedSection('lions_socials', 240000, fetchLionsSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('lions_socials', 240000, () => withBeatWire('lions', fetchLionsSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/lions/news', async (req, res) => {
@@ -664,7 +675,7 @@ app.get('/api/warriors/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/warriors/socials', async (req, res) => {
-  try { res.json(await getCachedSection('gsw_socials', 240000, fetchWarriorsSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('gsw_socials', 240000, () => withBeatWire('warriors', fetchWarriorsSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/warriors/news', async (req, res) => {
@@ -742,7 +753,7 @@ app.get('/api/niners/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/niners/socials', async (req, res) => {
-  try { res.json(await getCachedSection('sf_socials', 240000, fetchNinersSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('sf_socials', 240000, () => withBeatWire('niners', fetchNinersSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/niners/news', async (req, res) => {
@@ -797,7 +808,7 @@ app.get('/api/manutd/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/manutd/socials', async (req, res) => {
-  try { res.json(await getCachedSection('mufc_socials', 240000, fetchManUtdSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('mufc_socials', 240000, () => withBeatWire('manutd', fetchManUtdSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/manutd/news', async (req, res) => {
@@ -834,7 +845,7 @@ app.get('/api/india/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/india/socials', async (req, res) => {
-  try { res.json(await getCachedSection('ind_socials', 240000, fetchIndiaSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('ind_socials', 240000, () => withBeatWire('india', fetchIndiaSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/india/news', async (req, res) => {
@@ -871,7 +882,7 @@ app.get('/api/srh/podcasts', async (req, res) => {
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/srh/socials', async (req, res) => {
-  try { res.json(await getCachedSection('srh_socials', 240000, fetchSrhSocials, true, req.query.refresh === '1')); }
+  try { res.json(await getCachedSection('srh_socials', 240000, () => withBeatWire('srh', fetchSrhSocials), true, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 app.get('/api/srh/news', async (req, res) => {
