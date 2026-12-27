@@ -275,7 +275,7 @@
       const liveCount = state.liveCount || 0;
 
       dot.classList.toggle('live', liveCount > 0);
-      statusText.textContent = liveCount > 0 ? `LIVE · ${liveCount}` : (liveOnly ? 'No Live Games' : 'SportsHub · 5');
+      statusText.textContent = liveCount > 0 ? `LIVE · ${liveCount}` : (liveOnly ? 'No Live Games' : `SportsHub · ${teams.length}`);
 
       if (!teams.length) {
         scroller.innerHTML = `<div class="empty-box"><div>No ongoing matches right now.</div><a href="/" target="_top" style="color:var(--accent);text-decoration:none;font-weight:600;">Open SportsHub ↗</a></div>`;

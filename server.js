@@ -43,6 +43,13 @@ const {
   fetchSrhPodcasts, fetchSrhMarkets, getOrSeedSrhAssets
 } = require('./lib/cricket');
 
+// Golden State Warriors (NBA) & San Francisco 49ers (NFL)
+const {
+  WARRIORS_CFG, NINERS_CFG,
+  collectAndGetWarriorsMarkets, fetchWarriorsNews, fetchWarriorsVideos, fetchWarriorsPodcasts, fetchWarriorsSocials, getOrSeedWarriorsCap,
+  collectAndGetNinersMarkets, fetchNinersNews, fetchNinersVideos, fetchNinersPodcasts, fetchNinersSocials, getOrSeedNinersCap
+} = require('./lib/bayArea');
+
 // Top-Level All-Teams Hub
 const { fetchManUtdSummary, fetchIndiaCricketSummary, fetchSrhSummary, buildUnifiedHub } = require('./lib/hub');
 
@@ -73,7 +80,9 @@ function hasUsefulContent(key, data) {
   if (key.endsWith('_podcasts')) return (data.teamEpisodes?.length || 0) + (data.nationalMentions?.length || 0) > 0;
   if (key === 'socials' || key.endsWith('_socials')) return Array.isArray(data.reddit) && data.reddit.length > 0;
   if (key.startsWith('hub_')) return Array.isArray(data.news) && data.news.length > 0;
-  if (key === 'roster' || key.endsWith('_roster')) return Array.isArray(data.players) && data.players.length > 0;
+  if (key === 'roster' || key.endsWith('_roster')) {
+    return (Array.isArray(data.players) && data.players.length > 0) || (Number(data.rosterCount) > 0);
+  }
   return true;
 }
 
@@ -181,7 +190,7 @@ async function getCachedSection(key, ttlMs, fetcher, persistToFirestore = true, 
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, teams: ['pistons', 'lions', 'manutd', 'india', 'srh'], timestamp: new Date().toISOString() });
+  res.json({ ok: true, teams: ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'], timestamp: new Date().toISOString() });
 });
 
 // ================= 2x2 HOME SCREEN WIDGET LIVE FEED =================
@@ -196,16 +205,24 @@ app.get('/api/widget', async (req, res) => {
 
     const [
       pTeam, pBoard, pSched,
+      wTeam, wBoard, wSched,
       lTeam, lBoard, lSched,
+      nTeam, nBoard, nSched,
       mTeam, mBoard, mSched,
       indSched, srhSched
     ] = await Promise.all([
       getCachedSection('team', 90000, fetchTeamInfo, true, force).catch(() => null),
       getCachedSection('scoreboard', 25000, fetchScoreboard, false, force).catch(() => null),
       getCachedSection('schedule', 120000, fetchSchedule, true, force).catch(() => null),
+      getCachedSection('gsw_team', 90000, () => fetchTeamInfo(WARRIORS_CFG), true, force).catch(() => null),
+      getCachedSection('gsw_scoreboard', 25000, () => fetchScoreboard(WARRIORS_CFG), false, force).catch(() => null),
+      getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, force).catch(() => null),
       getCachedSection('lions_team', 90000, fetchLionsTeamInfo, true, force).catch(() => null),
       getCachedSection('lions_scoreboard', 25000, fetchLionsScoreboard, false, force).catch(() => null),
       getCachedSection('lions_schedule', 120000, fetchLionsSchedule, true, force).catch(() => null),
+      getCachedSection('sf_team', 90000, () => fetchLionsTeamInfo(NINERS_CFG), true, force).catch(() => null),
+      getCachedSection('sf_scoreboard', 25000, () => fetchLionsScoreboard(NINERS_CFG), false, force).catch(() => null),
+      getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, force).catch(() => null),
       getCachedSection('mufc_team', 120000, fetchManUtdTeamInfo, true, force).catch(() => null),
       getCachedSection('mufc_board', 30000, fetchEplScoreboard, false, force).catch(() => null),
       getCachedSection('mufc_sched', 180000, fetchManUtdSchedule, true, force).catch(() => null),
@@ -264,9 +281,19 @@ app.get('/api/widget', async (req, res) => {
         record: pTeam?.record || '', boardGame: pBoard?.pistonsGame, nextGame: pSched?.nextGame, lastGame: pSched?.lastGame
       }),
       fmtSportsTeam({
+        key: 'warriors', name: 'Golden State Warriors', shortName: 'Warriors', abbr: 'GS', sport: 'NBA',
+        accent: '#fdb927', logo: wTeam?.logo || 'https://a.espncdn.com/i/teamlogos/nba/500/gs.png',
+        record: wTeam?.record || '', boardGame: wBoard?.teamGame, nextGame: wSched?.nextGame, lastGame: wSched?.lastGame
+      }),
+      fmtSportsTeam({
         key: 'lions', name: 'Detroit Lions', shortName: 'Lions', abbr: 'DET', sport: 'NFL',
         accent: '#1898e0', logo: lTeam?.logo || 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png',
         record: lTeam?.record || '', boardGame: lBoard?.lionsGame, nextGame: lSched?.nextGame, lastGame: lSched?.lastGame
+      }),
+      fmtSportsTeam({
+        key: 'niners', name: 'San Francisco 49ers', shortName: '49ers', abbr: 'SF', sport: 'NFL',
+        accent: '#d4af37', logo: nTeam?.logo || 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png',
+        record: nTeam?.record || '', boardGame: nBoard?.teamGame, nextGame: nSched?.nextGame, lastGame: nSched?.lastGame
       }),
       fmtSportsTeam({
         key: 'manutd', name: 'Manchester United', shortName: 'Man Utd', abbr: 'MUN', sport: 'EPL',
@@ -345,7 +372,7 @@ app.get('/api/widget', async (req, res) => {
       teams = teams.filter((t) => t.isLive);
     }
 
-    res.json({ liveCount, totalTeams: 5, teams, updatedAt: new Date().toISOString() });
+    res.json({ liveCount, totalTeams: 7, teams, updatedAt: new Date().toISOString() });
   } catch (err) {
     res.status(502).json({ error: 'Failed to load widget scores.', detail: err.message });
   }
@@ -357,7 +384,9 @@ app.get('/api/hub', async (req, res) => {
     const force = req.query.refresh === '1';
     const [
       pTeam, pBoard, pSched, pStand, pNews,
+      wTeam, wBoard, wSched, wStand, wNews,
       lTeam, lBoard, lSched, lStand, lNews,
+      nTeam, nBoard, nSched, nStand, nNews,
       manutd, india, srh
     ] = await Promise.all([
       getCachedSection('team', 90000, fetchTeamInfo, true, force).catch(() => null),
@@ -365,11 +394,21 @@ app.get('/api/hub', async (req, res) => {
       getCachedSection('schedule', 120000, fetchSchedule, true, force).catch(() => null),
       getCachedSection('standings', 240000, fetchStandings, true, force).catch(() => null),
       getCachedSection('news', 240000, fetchPistonsNews, true, force).catch(() => null),
+      getCachedSection('gsw_team', 90000, () => fetchTeamInfo(WARRIORS_CFG), true, force).catch(() => null),
+      getCachedSection('gsw_scoreboard', 30000, () => fetchScoreboard(WARRIORS_CFG), false, force).catch(() => null),
+      getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, force).catch(() => null),
+      getCachedSection('gsw_standings', 240000, () => fetchStandings(WARRIORS_CFG), true, force).catch(() => null),
+      getCachedSection('gsw_news', 240000, fetchWarriorsNews, true, force).catch(() => null),
       getCachedSection('lions_team', 90000, fetchLionsTeamInfo, true, force).catch(() => null),
       getCachedSection('lions_scoreboard', 30000, fetchLionsScoreboard, false, force).catch(() => null),
       getCachedSection('lions_schedule', 120000, fetchLionsSchedule, true, force).catch(() => null),
       getCachedSection('lions_standings', 240000, fetchNflStandings, true, force).catch(() => null),
       getCachedSection('lions_news', 240000, fetchLionsNews, true, force).catch(() => null),
+      getCachedSection('sf_team', 90000, () => fetchLionsTeamInfo(NINERS_CFG), true, force).catch(() => null),
+      getCachedSection('sf_scoreboard', 30000, () => fetchLionsScoreboard(NINERS_CFG), false, force).catch(() => null),
+      getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, force).catch(() => null),
+      getCachedSection('sf_standings', 240000, () => fetchNflStandings(NINERS_CFG), true, force).catch(() => null),
+      getCachedSection('sf_news', 240000, fetchNinersNews, true, force).catch(() => null),
       getCachedSection('hub_manutd', 240000, fetchManUtdSummary, true, force).catch(() => null),
       getCachedSection('hub_india', 300000, fetchIndiaCricketSummary, true, force).catch(() => null),
       getCachedSection('hub_srh', 300000, fetchSrhSummary, true, force).catch(() => null)
@@ -377,7 +416,9 @@ app.get('/api/hub', async (req, res) => {
 
     const hub = buildUnifiedHub({
       pistons: { team: pTeam, scoreboard: pBoard, schedule: pSched, standings: pStand, topNews: pNews?.articles || [] },
+      warriors: { team: wTeam, scoreboard: wBoard, schedule: wSched, standings: wStand, topNews: wNews?.articles || [] },
       lions: { team: lTeam, scoreboard: lBoard, schedule: lSched, standings: lStand, topNews: lNews?.articles || [] },
+      niners: { team: nTeam, scoreboard: nBoard, schedule: nSched, standings: nStand, topNews: nNews?.articles || [] },
       manutd, india, srh
     });
     Object.values(hub.teams).forEach((t) => { if (t) t.hasFullCorner = true; });
@@ -554,6 +595,162 @@ app.get('/api/lions/news', async (req, res) => {
 });
 app.get('/api/lions/cap', async (req, res) => {
   try { res.json(await getCachedSection('cap_lions', 1800000, getOrSeedLionsCapAssets, false, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+// ================= GOLDEN STATE WARRIORS (NBA) =================
+app.get('/api/warriors/overview', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [team, scoreboard, schedule, standings, news] = await Promise.all([
+      getCachedSection('gsw_team', 90000, () => fetchTeamInfo(WARRIORS_CFG), true, f).catch(() => null),
+      getCachedSection('gsw_scoreboard', 30000, () => fetchScoreboard(WARRIORS_CFG), false, f).catch(() => null),
+      getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, f).catch(() => null),
+      getCachedSection('gsw_standings', 240000, () => fetchStandings(WARRIORS_CFG), true, f).catch(() => null),
+      getCachedSection('gsw_news', 240000, fetchWarriorsNews, true, f).catch(() => null)
+    ]);
+    res.json({ team, scoreboard, schedule, standings, topNews: (news?.articles || []).slice(0, 8), serverTime: new Date().toISOString() });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/warriors/schedule', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [team, scoreboard, schedule] = await Promise.all([
+      getCachedSection('gsw_team', 90000, () => fetchTeamInfo(WARRIORS_CFG), true, f),
+      getCachedSection('gsw_scoreboard', 30000, () => fetchScoreboard(WARRIORS_CFG), false, f),
+      getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, f)
+    ]);
+    res.json({ team, scoreboard, schedule });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/warriors/standings', async (req, res) => {
+  try { res.json(await getCachedSection('gsw_standings', 240000, () => fetchStandings(WARRIORS_CFG), true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/warriors/roster', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const sched = await getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, false).catch(() => null);
+    const data = await getCachedSection('gsw_roster', 300000, () => fetchRosterAndStats(sched?.lastGame?.id || null, WARRIORS_CFG), true, f);
+    const oppId = sched?.nextGame?.opponent?.id || null;
+    res.json({
+      players: data.players, projectedStarters: data.projectedStarters, pistonsInjuries: data.pistonsInjuries,
+      nextOpponentInjuries: oppId && data.allTeamInjuries?.[String(oppId)] ? data.allTeamInjuries[String(oppId)] : null,
+      nextOpponent: sched?.nextGame?.opponent || null, teamFourFactors: data.teamFourFactors, updatedAt: data.updatedAt
+    });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/warriors/markets', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [sched, board] = await Promise.all([
+      getCachedSection('gsw_schedule', 120000, () => fetchSchedule(WARRIORS_CFG), true, false).catch(() => null),
+      getCachedSection('gsw_scoreboard', 30000, () => fetchScoreboard(WARRIORS_CFG), false, false).catch(() => null)
+    ]);
+    res.json(await getCachedSection('gsw_markets', 240000, () => collectAndGetWarriorsMarkets(sched, board), true, f));
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/warriors/videos', async (req, res) => {
+  try { res.json(await getCachedSection('gsw_videos', 360000, fetchWarriorsVideos, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/warriors/podcasts', async (req, res) => {
+  try { res.json(await getCachedSection('gsw_podcasts', 600000, fetchWarriorsPodcasts, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/warriors/socials', async (req, res) => {
+  try { res.json(await getCachedSection('gsw_socials', 240000, fetchWarriorsSocials, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/warriors/news', async (req, res) => {
+  try { res.json(await getCachedSection('gsw_news', 240000, fetchWarriorsNews, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/warriors/cap', async (req, res) => {
+  try { res.json(await getCachedSection('cap_warriors', 1800000, getOrSeedWarriorsCap, false, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+// ================= SAN FRANCISCO 49ERS (NFL) =================
+app.get('/api/niners/overview', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [team, scoreboard, schedule, standings, news] = await Promise.all([
+      getCachedSection('sf_team', 90000, () => fetchLionsTeamInfo(NINERS_CFG), true, f).catch(() => null),
+      getCachedSection('sf_scoreboard', 30000, () => fetchLionsScoreboard(NINERS_CFG), false, f).catch(() => null),
+      getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, f).catch(() => null),
+      getCachedSection('sf_standings', 240000, () => fetchNflStandings(NINERS_CFG), true, f).catch(() => null),
+      getCachedSection('sf_news', 240000, fetchNinersNews, true, f).catch(() => null)
+    ]);
+    res.json({ team, scoreboard, schedule, standings, topNews: (news?.articles || []).slice(0, 8), serverTime: new Date().toISOString() });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/niners/schedule', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [team, scoreboard, schedule] = await Promise.all([
+      getCachedSection('sf_team', 90000, () => fetchLionsTeamInfo(NINERS_CFG), true, f),
+      getCachedSection('sf_scoreboard', 30000, () => fetchLionsScoreboard(NINERS_CFG), false, f),
+      getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, f)
+    ]);
+    res.json({ team, scoreboard, schedule });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/niners/standings', async (req, res) => {
+  try { res.json(await getCachedSection('sf_standings', 240000, () => fetchNflStandings(NINERS_CFG), true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/niners/roster', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const sched = await getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, false).catch(() => null);
+    const data = await getCachedSection('sf_roster', 300000, () => fetchLionsRosterAndStats(NINERS_CFG), true, f);
+    const oppId = sched?.nextGame?.opponent?.id || null;
+    res.json({
+      rosterCount: data.rosterCount, featuredStars: data.featuredStars, stats: data.stats, lionsInjuries: data.lionsInjuries,
+      nextOpponentInjuries: oppId && data.allTeamInjuries?.[String(oppId)] ? data.allTeamInjuries[String(oppId)] : null,
+      nextOpponent: sched?.nextGame?.opponent || null, teamProfile: data.teamProfile, updatedAt: data.updatedAt
+    });
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/niners/markets', async (req, res) => {
+  try {
+    const f = req.query.refresh === '1';
+    const [sched, board] = await Promise.all([
+      getCachedSection('sf_schedule', 120000, () => fetchLionsSchedule(NINERS_CFG), true, false).catch(() => null),
+      getCachedSection('sf_scoreboard', 30000, () => fetchLionsScoreboard(NINERS_CFG), false, false).catch(() => null)
+    ]);
+    res.json(await getCachedSection('sf_markets', 240000, () => collectAndGetNinersMarkets(sched, board), true, f));
+  } catch (err) { res.status(502).json({ error: err.message }); }
+});
+
+app.get('/api/niners/videos', async (req, res) => {
+  try { res.json(await getCachedSection('sf_videos', 360000, fetchNinersVideos, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/niners/podcasts', async (req, res) => {
+  try { res.json(await getCachedSection('sf_podcasts', 600000, fetchNinersPodcasts, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/niners/socials', async (req, res) => {
+  try { res.json(await getCachedSection('sf_socials', 240000, fetchNinersSocials, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/niners/news', async (req, res) => {
+  try { res.json(await getCachedSection('sf_news', 240000, fetchNinersNews, true, req.query.refresh === '1')); }
+  catch (err) { res.status(502).json({ error: err.message }); }
+});
+app.get('/api/niners/cap', async (req, res) => {
+  try { res.json(await getCachedSection('cap_niners', 1800000, getOrSeedNinersCap, false, req.query.refresh === '1')); }
   catch (err) { res.status(502).json({ error: err.message }); }
 });
 

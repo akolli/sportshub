@@ -23,8 +23,10 @@
 
 [data-theme="pistons-teal"] { --accent: #00c4d4; --accent-soft: rgba(0, 196, 212, 0.12); }
 [data-theme="pistons-classic"] { --accent: #4c7cf5; --accent-soft: rgba(76, 124, 245, 0.14); }
+[data-theme="warriors"] { --accent: #fdb927; --accent-soft: rgba(253, 185, 39, 0.14); }
 [data-theme="lions-honolulu"] { --accent: #1898e0; --accent-soft: rgba(24, 152, 224, 0.14); }
 [data-theme="lions-black"] { --accent: #cbd5e1; --accent-soft: rgba(203, 213, 225, 0.12); }
+[data-theme="niners"] { --accent: #d4af37; --accent-soft: rgba(212, 175, 55, 0.14); }
 [data-theme="manutd"] { --accent: #ef4444; --accent-soft: rgba(239, 68, 68, 0.13); }
 [data-theme="india"] { --accent: #3b82f6; --accent-soft: rgba(59, 130, 246, 0.14); }
 [data-theme="srh"] { --accent: #f97316; --accent-soft: rgba(249, 115, 22, 0.14); }
@@ -366,10 +368,10 @@ a:hover { color: var(--accent); }
   flex-shrink: 0;
 }
 
-/* Hub 5-Team Grid */
+/* Hub Multi-Team Grid */
 .hub-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 

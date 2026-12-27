@@ -35,7 +35,9 @@ const APP = {
 const TEAM_META = {
   hub: { name: 'SportsHub', logo: '/sportshub-icon-192.png', statsLabel: 'Stats', capLabel: 'Cap' },
   pistons: { name: 'Pistons', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
+  warriors: { name: 'Warriors', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/gs.png', statsLabel: 'Stats', capLabel: 'Cap' },
   lions: { name: 'Lions', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
+  niners: { name: '49ers', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png', statsLabel: 'Stats', capLabel: 'Cap' },
   manutd: { name: 'Man Utd', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/360.png', statsLabel: 'Squad', capLabel: 'Wages' },
   india: { name: 'India', logo: 'https://a.espncdn.com/i/teamlogos/cricket/500/6.png', statsLabel: 'Squad', capLabel: 'Contracts' },
   srh: { name: 'Sunrisers', logo: '/srh-logo.svg', statsLabel: 'Squad', capLabel: 'Purse' }
@@ -91,6 +93,12 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     return { label: 'Cricbuzz', url: toAndroidIntent(webUrl, 'com.cricbuzz.android'), isApp: IS_ANDROID };
   }
 
+  // Regional NBC Sports Bay Area / NBCSBA (Warriors): open NBA App (League Pass) unless national NBC/Peacock
+  if ((s.includes('nbcsba') || s.includes('bay area')) && teamKey === 'warriors') {
+    const webUrl = 'https://www.nba.com/games';
+    return { label: 'NBA App', url: toAndroidIntent(webUrl, 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
+  }
+
   // Peacock / NBC: always use /watch/sports (signed-in player) + Peacock Android app package, never /sports/premier-league signup page
   if (s.includes('peacock') || s.includes('nbc')) {
     const webUrl = 'https://www.peacocktv.com/watch/sports';
@@ -127,8 +135,8 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   if (s.includes('tnt') || s.includes('tbs') || s.includes('trutv') || /\bmax\b/.test(s)) {
     return { label: 'Max / TNT', url: 'https://play.max.com/sports', isApp: false };
   }
-  // NBA App (League Pass, NBA TV, regional Pistons games): open NBA app directly to /games (never /league-pass-stream signup page)
-  if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || teamKey === 'pistons') {
+  // NBA App (League Pass, NBA TV, regional Pistons/Warriors games): open NBA app directly to /games
+  if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || teamKey === 'pistons' || teamKey === 'warriors') {
     const webUrl = 'https://www.nba.com/games';
     const lbl = s.includes('nba tv') || s.includes('nbatv') ? 'NBA TV' : 'NBA App';
     return { label: lbl, url: toAndroidIntent(webUrl, 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
@@ -144,7 +152,7 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     }
     return { label: 'Peacock', url: toAndroidIntent('https://www.peacocktv.com/watch/sports', 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
   }
-  if (teamKey === 'lions') {
+  if (teamKey === 'lions' || teamKey === 'niners') {
     return { label: raw || 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
   }
   return raw ? { label: raw, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID } : null;
@@ -578,9 +586,9 @@ function renderSharedMarkets(mData, teamLabel, emptyLabel) {
 // ---------- VIEW 1: ALL TEAMS HUB ----------
 function renderHub() {
   const hd = APP.cache.hub;
-  if (!hd) return `<div class="stack"><div class="hub-grid">${'<div class="skel"></div>'.repeat(5)}</div><div class="grid-2"><div class="skel" style="height:240px"></div><div class="skel" style="height:240px"></div></div></div>`;
+  if (!hd) return `<div class="stack"><div class="hub-grid">${'<div class="skel"></div>'.repeat(7)}</div><div class="grid-2"><div class="skel" style="height:240px"></div><div class="skel" style="height:240px"></div></div></div>`;
 
-  const keys = ['pistons', 'lions', 'manutd', 'india', 'srh'];
+  const keys = ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'];
   const cards = keys.map((k) => {
     const t = hd.teams?.[k];
     if (!t) return '';
@@ -614,7 +622,7 @@ function renderHub() {
   const hasLiveNow = recentList.some((r) => r.isLive) || (hd.calendar || []).some((e) => e.isLive);
 
   const schedRowsHtml = schedMode === 'recent'
-    ? (recentList.slice(0, 12).map((ev) => {
+    ? (recentList.slice(0, 14).map((ev) => {
         const tagCls = ev.isLive ? 'tag-live' : (ev.outcome === 'W' ? 'tag-win' : ev.outcome === 'L' ? 'tag-loss' : '');
         const clickFn = ev.boxSport && ev.gameId
           ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
@@ -642,11 +650,11 @@ function renderHub() {
           </div>
         `;
       }).join('') || '<div class="empty">No recent results loaded yet.</div>')
-    : ((hd.calendar || []).slice(0, 12).map((ev) => {
+    : ((hd.calendar || []).slice(0, 14).map((ev) => {
         const clickFn = ev.boxSport && ev.gameId
           ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
-          : ev.teamKey === 'pistons' && ev.gameId ? `openBox('${esc(ev.gameId)}','nba')`
-          : ev.teamKey === 'lions' && ev.gameId ? `openBox('${esc(ev.gameId)}','nfl')`
+          : (ev.teamKey === 'pistons' || ev.teamKey === 'warriors') && ev.gameId ? `openBox('${esc(ev.gameId)}','nba')`
+          : (ev.teamKey === 'lions' || ev.teamKey === 'niners') && ev.gameId ? `openBox('${esc(ev.gameId)}','nfl')`
           : `goTeam('${esc(ev.teamKey)}')`;
         return `
         <div class="row-item clickable" onclick="${clickFn}">
@@ -685,7 +693,7 @@ function renderHub() {
           <div class="panel-head">
             <div class="panel-title">Headlines</div>
             <div class="seg-bar">
-              ${[['all', 'All'], ['pistons', 'Pistons'], ['lions', 'Lions'], ['manutd', 'Man Utd'], ['india', 'India'], ['srh', 'SRH']].map(([k, l]) =>
+              ${[['all', 'All'], ['pistons', 'Pistons'], ['warriors', 'Warriors'], ['lions', 'Lions'], ['niners', '49ers'], ['manutd', 'Man Utd'], ['india', 'India'], ['srh', 'SRH']].map(([k, l]) =>
                 `<button class="seg-btn ${f === k ? 'active' : ''}" onclick="setHubNews('${k}')">${l}</button>`
               ).join('')}
             </div>
@@ -706,12 +714,18 @@ function renderHub() {
   `;
 }
 
-// ---------- VIEW 2: DETROIT PISTONS ----------
-function renderPistons(tab) {
+// ---------- VIEW 2: NBA TEAMS (DETROIT PISTONS & GOLDEN STATE WARRIORS) ----------
+const NBA_TEAM_UI = {
+  pistons: { fullName: 'Detroit Pistons', shortName: 'Pistons', city: 'Detroit', radio: '97.1 FM', subreddit: 'r/DetroitPistons', confLabel: 'East', defaultConf: 'east', calcPrefix: 'p_' },
+  warriors: { fullName: 'Golden State Warriors', shortName: 'Warriors', city: 'San Francisco', radio: '95.7 The Game', subreddit: 'r/warriors', confLabel: 'West', defaultConf: 'west', calcPrefix: 'w_' }
+};
+
+function renderNbaTeam(teamKey, tab) {
+  const cfg = NBA_TEAM_UI[teamKey] || NBA_TEAM_UI.pistons;
   if (tab === 'overview') {
-    const ov = APP.cache.pistons_overview;
+    const ov = APP.cache[`${teamKey}_overview`];
     if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
-    const team = ov.team || {}, live = ov.scoreboard?.pistonsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.pistonsStanding;
+    const team = ov.team || {}, live = ov.scoreboard?.teamGame || ov.scoreboard?.pistonsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.teamStanding || ov.standings?.pistonsStanding;
     const isLive = live && live.state === 'in';
     return `
       <div class="stack">
@@ -726,20 +740,20 @@ function renderPistons(tab) {
               <div class="hero-score">${esc(live.away.score)} — ${esc(live.home.score)}</div>
               <div class="hero-team right"><div class="hero-team-name">${esc(live.home.shortName)}</div>${crestHtml(live.home.logo, 'lg')}</div>
             </div>
-            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, 'pistons', 'NBA')}<span>· 97.1 FM</span></span><span>${esc(live.venue)}</span></div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, teamKey, 'NBA')}<span>· ${esc(cfg.radio)}</span></span><span>${esc(live.venue)}</span></div>
           ` : next ? `
             <div class="hero-match">
-              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">Detroit Pistons</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
               <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
-              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting Detroit' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? `Visiting ${esc(cfg.city)}` : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
             </div>
-            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, 'pistons', 'NBA')}<span>· Radio: 97.1 FM</span></span><span>${esc(next.venue)}</span></div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, teamKey, 'NBA')}<span>· Radio: ${esc(cfg.radio)}</span></span><span>${esc(next.venue)}</span></div>
           ` : ''}
         </div>
 
         <div class="metrics-row">
           <div class="metric"><div class="metric-label">Record</div><div class="metric-val">${esc(team.record || '—')}</div><div class="metric-sub">Home ${esc(team.homeRecord)} · Away ${esc(team.awayRecord)}</div></div>
-          <div class="metric"><div class="metric-label">East Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${st ? `${esc(st.gb)} GB in East` : ''}</div></div>
+          <div class="metric"><div class="metric-label">${esc(cfg.confLabel)} Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${st ? `${esc(st.gb)} GB in ${esc(cfg.confLabel)}` : ''}</div></div>
           <div class="metric"><div class="metric-label">Point Diff</div><div class="metric-val ${(st?.diffNum ?? 0) >= 0 ? 'pos-val' : 'neg-val'}">${esc(st?.diff || '—')}</div><div class="metric-sub">PPG ${esc(st?.ppg || '—')} · Opp ${esc(st?.oppg || '—')}</div></div>
           <div class="metric"><div class="metric-label">Streak</div><div class="metric-val">${esc(st?.streak || '—')}</div><div class="metric-sub">Last 10: ${esc(st?.l10 || ov.schedule?.last10 || '—')}</div></div>
         </div>
@@ -759,15 +773,16 @@ function renderPistons(tab) {
   }
 
   if (tab === 'games') {
-    const s = APP.cache.pistons_games, st = APP.cache.pistons_standings;
+    const s = APP.cache[`${teamKey}_games`], st = APP.cache[`${teamKey}_standings`];
     if (!s) return `<div class="skel" style="height:260px"></div>`;
-    const conf = APP.ui.conf === 'west' ? st?.west : st?.east;
+    const activeConf = (APP.ui.conf === 'east' || APP.ui.conf === 'west') ? APP.ui.conf : cfg.defaultConf;
+    const conf = activeConf === 'west' ? st?.west : st?.east;
     const gm = APP.ui.gamesMode || 'recent';
     const gameRows = gm === 'upcoming'
       ? ((s.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
           <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nba')">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">${crestHtml(g.opponent.logo, 'xs')}<div class="row-main"><div class="row-title">${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)} ${g.isB2B ? '<span class="tag tag-warn">B2B</span>' : ''}</div><div class="row-sub">${esc(fmtDate(g.date))}</div></div></div>
-            ${watchPillHtml(g.broadcasts, 'pistons', 'NBA')}
+            ${watchPillHtml(g.broadcasts, teamKey, 'NBA')}
           </div>
         `).join('') || '<div class="empty">No upcoming games scheduled.</div>')
       : ((s.schedule?.recentGames || []).slice(0, 12).map((g) => `
@@ -794,14 +809,14 @@ function renderPistons(tab) {
             <div class="panel-head">
               <div class="panel-title">Standings</div>
               <div class="seg-bar">
-                <button class="seg-btn ${APP.ui.conf !== 'west' ? 'active' : ''}" onclick="setConf('east')">East</button>
-                <button class="seg-btn ${APP.ui.conf === 'west' ? 'active' : ''}" onclick="setConf('west')">West</button>
+                <button class="seg-btn ${activeConf !== 'west' ? 'active' : ''}" onclick="setConf('east')">East</button>
+                <button class="seg-btn ${activeConf === 'west' ? 'active' : ''}" onclick="setConf('west')">West</button>
               </div>
             </div>
             <div class="table-wrap"><table class="tbl">
               <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">GB</th><th class="num">L10</th><th class="num">STRK</th><th class="num">DIFF</th></tr></thead>
               <tbody>${conf.teams.map((t, i) => `
-                <tr class="${t.isPistons ? 'hl' : ''} ${i === 5 || i === 9 ? 'cutline' : ''}">
+                <tr class="${t.isPistons || t.isTeam ? 'hl' : ''} ${i === 5 || i === 9 ? 'cutline' : ''}">
                   <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
                   <td class="num">${t.wins}-${t.losses}</td><td class="num">${esc(t.gb)}</td><td class="num">${esc(t.l10)}</td><td class="num">${esc(t.streak)}</td>
                   <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
@@ -813,10 +828,10 @@ function renderPistons(tab) {
     `;
   }
 
-  if (tab === 'markets') return renderSharedMarkets(APP.cache.pistons_markets, 'Pistons', 'No active Pistons markets.');
+  if (tab === 'markets') return renderSharedMarkets(APP.cache[`${teamKey}_markets`], cfg.shortName, `No active ${cfg.shortName} markets.`);
 
   if (tab === 'stats') {
-    const r = APP.cache.pistons_roster;
+    const r = APP.cache[`${teamKey}_roster`];
     if (!r) return `<div class="skel" style="height:280px"></div>`;
     const mode = APP.ui.pistonsStatMode;
     const cols = mode === 'advanced'
@@ -835,7 +850,7 @@ function renderPistons(tab) {
       <div class="stack">
         ${(r.pistonsInjuries?.length || r.nextOpponentInjuries?.injuries?.length) ? `
           <div class="grid-2">
-            <div class="panel"><div class="panel-head"><div class="panel-title">Pistons Injuries</div></div><div class="list-rows">${(r.pistonsInjuries || []).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)}</div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean injury report</div>'}</div></div>
+            <div class="panel"><div class="panel-head"><div class="panel-title">${esc(cfg.shortName)} Injuries</div></div><div class="list-rows">${(r.pistonsInjuries || []).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)}</div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean injury report</div>'}</div></div>
             <div class="panel"><div class="panel-head"><div class="panel-title">${esc(r.nextOpponent?.shortName || 'Opponent')} Injuries</div></div><div class="list-rows">${(r.nextOpponentInjuries?.injuries || []).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)}</div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">None listed</div>'}</div></div>
           </div>
         ` : ''}
@@ -862,23 +877,28 @@ function renderPistons(tab) {
     `;
   }
 
-  if (tab === 'media') return renderSharedMedia(APP.cache.pistons_videos, APP.cache.pistons_podcasts, 'pistons');
-  if (tab === 'buzz') return renderSharedBuzz(APP.cache.pistons_news, APP.cache.pistons_socials, 'r/DetroitPistons');
+  if (tab === 'media') return renderSharedMedia(APP.cache[`${teamKey}_videos`], APP.cache[`${teamKey}_podcasts`], teamKey);
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache[`${teamKey}_news`], APP.cache[`${teamKey}_socials`], cfg.subreddit);
 
   if (tab === 'cap') {
-    const c = APP.cache.pistons_cap;
+    const c = APP.cache[`${teamKey}_cap`];
     if (!c) return `<div class="skel" style="height:260px"></div>`;
     const th = c.thresholds;
-    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`p_${p.player}`));
+    const pref = cfg.calcPrefix;
+    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`${pref}${p.player}`));
     const out = sel.reduce((s, p) => s + (p.s2627 || 0), 0);
-    const maxIn = out > 0 ? Math.min(Math.round(out * 1.25 + 250000), th.firstApron - (th.teamTotal2627 - out)) : 0;
+    const maxIn = out > 0 ? Math.max(0, Math.min(Math.round(out * 1.25 + 250000), th.firstApron - (th.teamTotal2627 - out))) : 0;
+    const picks = c.draftPicks || [];
+    const ownFirsts = picks.filter((d) => d.tradeable).length;
+    const taxBelow = th.taxRoom >= 0;
+    const apronBelow = th.firstApronRoom >= 0;
     return `
       <div class="stack">
         <div class="metrics-row">
           <div class="metric"><div class="metric-label">2026–27 Payroll</div><div class="metric-val accent">${fmtMoney(th.teamTotal2627)}</div><div class="metric-sub">Cap ${fmtMoney(th.salaryCap)}</div></div>
-          <div class="metric"><div class="metric-label">Below Tax</div><div class="metric-val pos-val">${fmtMoney(th.taxRoom)}</div><div class="metric-sub">Tax ${fmtMoney(th.luxuryTax)}</div></div>
-          <div class="metric"><div class="metric-label">Below 1st Apron</div><div class="metric-val">${fmtMoney(th.firstApronRoom)}</div><div class="metric-sub">1st Apron ${fmtMoney(th.firstApron)}</div></div>
-          <div class="metric"><div class="metric-label">Own 1st Picks</div><div class="metric-val">7 of 7</div><div class="metric-sub">2027–2033 unencumbered</div></div>
+          <div class="metric"><div class="metric-label">${taxBelow ? 'Below Tax' : 'Over Tax'}</div><div class="metric-val ${taxBelow ? 'pos-val' : 'neg-val'}">${fmtMoney(Math.abs(th.taxRoom))}</div><div class="metric-sub">Tax ${fmtMoney(th.luxuryTax)}</div></div>
+          <div class="metric"><div class="metric-label">${apronBelow ? 'Below 1st Apron' : 'Over 1st Apron'}</div><div class="metric-val">${fmtMoney(Math.abs(th.firstApronRoom))}</div><div class="metric-sub">1st Apron ${fmtMoney(th.firstApron)}</div></div>
+          <div class="metric"><div class="metric-label">Tradeable 1sts</div><div class="metric-val">${ownFirsts} of ${picks.length}</div><div class="metric-sub">${picks.length ? `${picks[0].year}–${picks[picks.length - 1].year}` : ''}</div></div>
         </div>
         <div class="panel">
           <div class="panel-head">
@@ -888,16 +908,16 @@ function renderPistons(tab) {
           <div class="table-wrap"><table class="tbl has-chk">
             <thead><tr><th></th><th>Player</th><th class="num">26–27</th><th class="num">27–28</th><th class="num">28–29</th><th>Status</th></tr></thead>
             <tbody>${(c.payroll || []).map((p) => {
-              const chk = APP.ui.calcSelected.has(`p_${p.player}`);
-              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.s2627 ? 'disabled' : ''} onchange="toggleCalc('p_${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.s2627)}</td><td class="num">${fmtMoney(p.s2728)}</td><td class="num">${fmtMoney(p.s2829)}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
+              const chk = APP.ui.calcSelected.has(`${pref}${p.player}`);
+              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.s2627 ? 'disabled' : ''} onchange="toggleCalc('${pref}${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.s2627)}</td><td class="num">${fmtMoney(p.s2728)}</td><td class="num">${fmtMoney(p.s2829)}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
             }).join('')}</tbody>
           </table></div>
         </div>
         <div class="panel">
-          <div class="panel-head"><div class="panel-title">Future Draft Picks (2027–2033)</div></div>
+          <div class="panel-head"><div class="panel-title">Future Draft Picks</div></div>
           <div class="table-wrap"><table class="tbl">
             <thead><tr><th>Year</th><th>1st Round</th><th>2nd Round</th></tr></thead>
-            <tbody>${(c.draftPicks || []).map((d) => `<tr><td class="mono accent">${d.year}</td><td>${esc(d.firstRound)}</td><td class="muted" style="white-space:normal;">${esc(d.secondRound)}</td></tr>`).join('')}</tbody>
+            <tbody>${picks.map((d) => `<tr><td class="mono accent">${d.year}</td><td>${esc(d.firstRound)}</td><td class="muted" style="white-space:normal;">${esc(d.secondRound)}</td></tr>`).join('')}</tbody>
           </table></div>
         </div>
       </div>
@@ -906,12 +926,18 @@ function renderPistons(tab) {
   return '';
 }
 
-// ---------- VIEW 3: DETROIT LIONS ----------
-function renderLions(tab) {
+// ---------- VIEW 3: NFL TEAMS (DETROIT LIONS & SAN FRANCISCO 49ERS) ----------
+const NFL_TEAM_UI = {
+  lions: { fullName: 'Detroit Lions', shortName: 'Lions', city: 'Detroit', radio: '97.1 FM', subreddit: 'r/detroitlions', confLabel: 'NFC', calcPrefix: 'l_' },
+  niners: { fullName: 'San Francisco 49ers', shortName: '49ers', city: 'Santa Clara', radio: 'KNBR 680', subreddit: 'r/49ers', confLabel: 'NFC', calcPrefix: 'n_' }
+};
+
+function renderNflTeam(teamKey, tab) {
+  const cfg = NFL_TEAM_UI[teamKey] || NFL_TEAM_UI.lions;
   if (tab === 'overview') {
-    const ov = APP.cache.lions_overview;
+    const ov = APP.cache[`${teamKey}_overview`];
     if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
-    const team = ov.team || {}, live = ov.scoreboard?.lionsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.lionsStanding;
+    const team = ov.team || {}, live = ov.scoreboard?.teamGame || ov.scoreboard?.lionsGame, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, st = ov.standings?.teamStanding || ov.standings?.lionsStanding;
     const isLive = live && live.state === 'in';
     return `
       <div class="stack">
@@ -926,20 +952,20 @@ function renderLions(tab) {
               <div class="hero-score">${esc(live.away.score)} — ${esc(live.home.score)}</div>
               <div class="hero-team right"><div class="hero-team-name">${esc(live.home.shortName)}</div>${crestHtml(live.home.logo, 'lg')}</div>
             </div>
-            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, 'lions', 'NFL')}<span>· 97.1 FM</span></span><span>${esc(live.situation?.downDistanceText || live.venue)}</span></div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, teamKey, 'NFL')}<span>· ${esc(cfg.radio)}</span></span><span>${esc(live.situation?.downDistanceText || live.venue)}</span></div>
           ` : next ? `
             <div class="hero-match">
-              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">Detroit Lions</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
               <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
-              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting Detroit' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? `Visiting ${esc(cfg.city)}` : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
             </div>
-            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, 'lions', 'NFL')}<span>· Radio: 97.1 FM</span></span><span>${esc(next.venue)}</span></div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, teamKey, 'NFL')}<span>· Radio: ${esc(cfg.radio)}</span></span><span>${esc(next.venue)}</span></div>
           ` : ''}
         </div>
 
         <div class="metrics-row">
           <div class="metric"><div class="metric-label">Record</div><div class="metric-val">${esc(team.record || '—')}</div><div class="metric-sub">Home ${esc(team.homeRecord)} · Away ${esc(team.awayRecord)}</div></div>
-          <div class="metric"><div class="metric-label">NFC Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${esc(team.standingSummary || '')}</div></div>
+          <div class="metric"><div class="metric-label">${esc(cfg.confLabel)} Seed</div><div class="metric-val accent">${st ? `#${st.seed}` : '—'}</div><div class="metric-sub">${esc(team.standingSummary || '')}</div></div>
           <div class="metric"><div class="metric-label">Point Diff</div><div class="metric-val ${(st?.diffNum ?? 0) >= 0 ? 'pos-val' : 'neg-val'}">${esc(st?.diff || '—')}</div><div class="metric-sub">PF ${esc(st?.pf || '—')} · PA ${esc(st?.pa || '—')}</div></div>
           <div class="metric"><div class="metric-label">Streak</div><div class="metric-val">${esc(st?.streak || '—')}</div><div class="metric-sub">Last 5: ${esc(ov.schedule?.last5 || '—')}</div></div>
         </div>
@@ -959,7 +985,7 @@ function renderLions(tab) {
   }
 
   if (tab === 'games') {
-    const s = APP.cache.lions_games, st = APP.cache.lions_standings;
+    const s = APP.cache[`${teamKey}_games`], st = APP.cache[`${teamKey}_standings`];
     if (!s) return `<div class="skel" style="height:260px"></div>`;
     const conf = APP.ui.conf === 'afc' ? st?.afc : st?.nfc;
     const gm = APP.ui.gamesMode || 'recent';
@@ -967,7 +993,7 @@ function renderLions(tab) {
       ? ((s.schedule?.upcomingGames || []).map((g) => `
           <div class="row-item clickable" onclick="openBox('${esc(g.id)}','nfl')">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">${crestHtml(g.opponent.logo, 'xs')}<div class="row-main"><div class="row-title">${esc(g.weekText)} · ${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</div><div class="row-sub">${esc(fmtDate(g.date))}</div></div></div>
-            ${watchPillHtml(g.broadcasts, 'lions', 'NFL')}
+            ${watchPillHtml(g.broadcasts, teamKey, 'NFL')}
           </div>
         `).join('') || '<div class="empty">Regular season complete.</div>')
       : ((s.schedule?.recentGames || []).map((g) => `
@@ -1001,7 +1027,7 @@ function renderLions(tab) {
             <div class="table-wrap"><table class="tbl">
               <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">DIV</th><th class="num">PF</th><th class="num">PA</th><th class="num">DIFF</th></tr></thead>
               <tbody>${conf.teams.map((t, i) => `
-                <tr class="${t.isLions ? 'hl' : ''} ${i === 0 || i === 6 ? 'cutline' : ''}">
+                <tr class="${t.isLions || t.isTeam ? 'hl' : ''} ${i === 0 || i === 6 ? 'cutline' : ''}">
                   <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
                   <td class="num">${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}</td><td class="num">${esc(t.div)}</td><td class="num">${esc(t.pf)}</td><td class="num">${esc(t.pa)}</td>
                   <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
@@ -1013,10 +1039,10 @@ function renderLions(tab) {
     `;
   }
 
-  if (tab === 'markets') return renderSharedMarkets(APP.cache.lions_markets, 'Lions', 'No active Lions markets.');
+  if (tab === 'markets') return renderSharedMarkets(APP.cache[`${teamKey}_markets`], cfg.shortName, `No active ${cfg.shortName} markets.`);
 
   if (tab === 'stats') {
-    const r = APP.cache.lions_roster;
+    const r = APP.cache[`${teamKey}_roster`];
     if (!r) return `<div class="skel" style="height:280px"></div>`;
     const cat = APP.ui.lionsStatCat;
     const rows = r.stats?.[cat] || [];
@@ -1041,7 +1067,7 @@ function renderLions(tab) {
       <div class="stack">
         ${(r.lionsInjuries?.length || r.nextOpponentInjuries?.injuries?.length) ? `
           <div class="grid-2">
-            <div class="panel"><div class="panel-head"><div class="panel-title">Lions Injuries</div></div><div class="list-rows">${sortInj(r.lionsInjuries).slice(0, 8).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)} <span class="dim">${esc(i.position)}</span></div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean report</div>'}</div></div>
+            <div class="panel"><div class="panel-head"><div class="panel-title">${esc(cfg.shortName)} Injuries</div></div><div class="list-rows">${sortInj(r.lionsInjuries).slice(0, 8).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)} <span class="dim">${esc(i.position)}</span></div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">Clean report</div>'}</div></div>
             <div class="panel"><div class="panel-head"><div class="panel-title">${esc(r.nextOpponent?.shortName || 'Opponent')} Injuries</div></div><div class="list-rows">${sortInj(r.nextOpponentInjuries?.injuries).slice(0, 8).map((i) => `<div class="row-item"><div class="row-main"><div class="row-title">${esc(i.name)} <span class="dim">${esc(i.position)}</span></div><div class="row-sub">${esc(i.detail)}</div></div><span class="tag ${injuryTagClass(i.status)}">${esc(i.status)}</span></div>`).join('') || '<div class="muted">None listed</div>'}</div></div>
           </div>
         ` : ''}
@@ -1058,14 +1084,15 @@ function renderLions(tab) {
     `;
   }
 
-  if (tab === 'media') return renderSharedMedia(APP.cache.lions_videos, APP.cache.lions_podcasts, 'lions');
-  if (tab === 'buzz') return renderSharedBuzz(APP.cache.lions_news, APP.cache.lions_socials, 'r/detroitlions');
+  if (tab === 'media') return renderSharedMedia(APP.cache[`${teamKey}_videos`], APP.cache[`${teamKey}_podcasts`], teamKey);
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache[`${teamKey}_news`], APP.cache[`${teamKey}_socials`], cfg.subreddit);
 
   if (tab === 'cap') {
-    const c = APP.cache.lions_cap;
+    const c = APP.cache[`${teamKey}_cap`];
     if (!c) return `<div class="skel" style="height:260px"></div>`;
     const th = c.thresholds;
-    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`l_${p.player}`));
+    const pref = cfg.calcPrefix;
+    const sel = (c.payroll || []).filter((p) => APP.ui.calcSelected.has(`${pref}${p.player}`));
     const saved = sel.reduce((s, p) => s + (p.restructureSave || 0), 0);
     return `
       <div class="stack">
@@ -1083,8 +1110,8 @@ function renderLions(tab) {
           <div class="table-wrap"><table class="tbl has-chk">
             <thead><tr><th></th><th>Player</th><th class="num">2026</th><th class="num">2027</th><th class="num">Max Save</th><th>Status</th></tr></thead>
             <tbody>${(c.payroll || []).map((p) => {
-              const chk = APP.ui.calcSelected.has(`l_${p.player}`);
-              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.restructureSave ? 'disabled' : ''} onchange="toggleCalc('l_${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.cap2026)}</td><td class="num">${fmtMoney(p.cap2027)}</td><td class="num pos-val">${p.restructureSave ? fmtMoney(p.restructureSave) : '—'}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
+              const chk = APP.ui.calcSelected.has(`${pref}${p.player}`);
+              return `<tr class="${chk ? 'hl' : ''}"><td><input type="checkbox" ${chk ? 'checked' : ''} ${!p.restructureSave ? 'disabled' : ''} onchange="toggleCalc('${pref}${esc(p.player).replace(/'/g, '&#39;')}')"/></td><td>${esc(p.player)} <span class="dim">${esc(p.pos)}</span></td><td class="num">${fmtMoney(p.cap2026)}</td><td class="num">${fmtMoney(p.cap2027)}</td><td class="num pos-val">${p.restructureSave ? fmtMoney(p.restructureSave) : '—'}</td><td><span class="tag">${esc(p.status)}</span></td></tr>`;
             }).join('')}</tbody>
           </table></div>
         </div>
@@ -1322,7 +1349,7 @@ document.getElementById('audioClose').addEventListener('click', () => { audioEl.
 // ---------- CLIENT SWR CACHE, PROGRESSIVE LOADER & PREFETCH ENGINE ----------
 const CLIENT_TTL_MS = 60 * 1000;
 const LS_MAX_AGE_MS = 30 * 60 * 1000;
-const LS_PREFIX = 'sportshub_c1_';
+const LS_PREFIX = 'sportshub_c2_';
 const cacheTimes = {};
 const clientInflight = new Map();
 
@@ -1337,6 +1364,15 @@ const ROUTE_MAP = {
     buzz: [['pistons_news', '/api/news'], ['pistons_socials', '/api/socials']],
     cap: [['pistons_cap', '/api/cap']]
   },
+  warriors: {
+    overview: [['warriors_overview', '/api/warriors/overview']],
+    games: [['warriors_games', '/api/warriors/schedule'], ['warriors_standings', '/api/warriors/standings']],
+    markets: [['warriors_markets', '/api/warriors/markets']],
+    stats: [['warriors_roster', '/api/warriors/roster']],
+    media: [['warriors_videos', '/api/warriors/videos'], ['warriors_podcasts', '/api/warriors/podcasts']],
+    buzz: [['warriors_news', '/api/warriors/news'], ['warriors_socials', '/api/warriors/socials']],
+    cap: [['warriors_cap', '/api/warriors/cap']]
+  },
   lions: {
     overview: [['lions_overview', '/api/lions/overview']],
     games: [['lions_games', '/api/lions/schedule'], ['lions_standings', '/api/lions/standings']],
@@ -1345,6 +1381,15 @@ const ROUTE_MAP = {
     media: [['lions_videos', '/api/lions/videos'], ['lions_podcasts', '/api/lions/podcasts']],
     buzz: [['lions_news', '/api/lions/news'], ['lions_socials', '/api/lions/socials']],
     cap: [['lions_cap', '/api/lions/cap']]
+  },
+  niners: {
+    overview: [['niners_overview', '/api/niners/overview']],
+    games: [['niners_games', '/api/niners/schedule'], ['niners_standings', '/api/niners/standings']],
+    markets: [['niners_markets', '/api/niners/markets']],
+    stats: [['niners_roster', '/api/niners/roster']],
+    media: [['niners_videos', '/api/niners/videos'], ['niners_podcasts', '/api/niners/podcasts']],
+    buzz: [['niners_news', '/api/niners/news'], ['niners_socials', '/api/niners/socials']],
+    cap: [['niners_cap', '/api/niners/cap']]
   },
   manutd: {
     overview: [['manutd_overview', '/api/manutd/overview']],
@@ -1475,7 +1520,7 @@ function scheduleIdlePrefetch() {
     if (document.visibilityState !== 'visible') return;
     if (APP.team === 'hub') {
       // Gently warm team overviews one at a time without bursting the server
-      ['pistons', 'lions', 'manutd', 'india', 'srh'].forEach((t, idx) => {
+      ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'].forEach((t, idx) => {
         setTimeout(() => prefetchRoute(t, 'overview'), idx * 900);
       });
     } else {
@@ -1493,8 +1538,10 @@ function renderCurrent() {
   syncHeader();
   const root = document.getElementById('appRoot');
   if (APP.team === 'hub') root.innerHTML = renderHub();
-  else if (APP.team === 'pistons') root.innerHTML = renderPistons(APP.tab);
-  else if (APP.team === 'lions') root.innerHTML = renderLions(APP.tab);
+  else if (APP.team === 'pistons') root.innerHTML = renderNbaTeam('pistons', APP.tab);
+  else if (APP.team === 'warriors') root.innerHTML = renderNbaTeam('warriors', APP.tab);
+  else if (APP.team === 'lions') root.innerHTML = renderNflTeam('lions', APP.tab);
+  else if (APP.team === 'niners') root.innerHTML = renderNflTeam('niners', APP.tab);
   else if (APP.team === 'manutd' && window.renderManUtd) root.innerHTML = window.renderManUtd(APP.tab);
   else if (APP.team === 'india' && window.renderIndia) root.innerHTML = window.renderIndia(APP.tab);
   else if (APP.team === 'srh' && window.renderSrh) root.innerHTML = window.renderSrh(APP.tab);
@@ -1515,6 +1562,7 @@ async function fetchForCurrent(force = false) {
 function goTeam(team) {
   APP.team = team;
   APP.tab = 'overview';
+  APP.ui.conf = team === 'warriors' ? 'west' : (team === 'pistons' ? 'east' : 'nfc');
   APP.ui.marketGameId = null;
   APP.ui.videoCat = 'all';
   APP.ui.videoPlayer = '';
@@ -1600,7 +1648,7 @@ function renderWidgetStudio() {
           <div class="seg-bar">
             <button class="seg-btn ${WIDGET_CFG.mode === 'cards' ? 'active' : ''}" onclick="setWidgetOpt('mode','cards')">Swipe Cards</button>
             <button class="seg-btn ${WIDGET_CFG.mode === 'list' ? 'active' : ''}" onclick="setWidgetOpt('mode','list')">Compact List</button>
-            <button class="seg-btn ${!WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',false)">All 5 Teams</button>
+            <button class="seg-btn ${!WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',false)">All 7 Teams</button>
             <button class="seg-btn ${WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',true)">Live Only</button>
             <button class="seg-btn ${WIDGET_CFG.transparent ? 'active' : ''}" onclick="setWidgetOpt('transparent',!WIDGET_CFG.transparent)">Transparent</button>
           </div>
