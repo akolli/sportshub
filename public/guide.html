@@ -6,12 +6,12 @@
   <title>SportsHub — Walkthrough &amp; Open-Source Customization Guide</title>
   <meta name="description" content="Interactive walkthrough of SportsHub and step-by-step guide to fork and customize it for your own NBA, NFL, Soccer, and Cricket teams using 100% free APIs." />
   <meta name="theme-color" content="#090a0d" />
-  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=15" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=15" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=16" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=16" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=15" />
+  <link rel="stylesheet" href="/styles.css?v=16" />
   <style>
     html { scroll-behavior: smooth; }
     .guide-wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 96px; display: flex; flex-direction: column; gap: 24px; }
@@ -188,8 +188,8 @@
       </div>
       <div class="metrics-row" style="margin-top:4px;">
         <div class="metric">
-          <div class="metric-label">Leagues Supported</div>
-          <div class="metric-val accent">4</div>
+          <div class="metric-label">Teams &amp; Leagues</div>
+          <div class="metric-val accent">7 · 4</div>
           <div class="metric-sub">NBA · NFL · Soccer · Cricket</div>
         </div>
         <div class="metric">
@@ -251,7 +251,7 @@
           <tbody>
             <tr>
               <td><strong>NBA, NFL &amp; Soccer Scores, Schedules, Standings, Box Scores</strong></td>
-              <td class="muted">ESPN Public Site API (<span class="pill-inline">site.api.espn.com</span>)</td>
+              <td class="muted">ESPN Public Site API (<span class="pill-inline">site.api.espn.com</span>) — parameterized for multiple teams</td>
               <td class="mono dim">lib/espn.js · lionsEspn.js · manutd.js</td>
             </tr>
             <tr>
@@ -262,22 +262,22 @@
             <tr>
               <td><strong>Betting Lines &amp; Prediction Markets</strong></td>
               <td class="muted">ESPN Sportsbook Odds + Polymarket Gamma API</td>
-              <td class="mono dim">lib/markets.js · lionsMarkets.js</td>
+              <td class="mono dim">lib/markets.js · lionsMarkets.js · bayArea.js</td>
             </tr>
             <tr>
               <td><strong>Video Highlights</strong></td>
               <td class="muted">YouTube Search JSON + Official Channel RSS (spam/25m+ filtered)</td>
-              <td class="mono dim">lib/feeds.js · lionsFeeds.js · cricket.js</td>
+              <td class="mono dim">lib/feeds.js · lionsFeeds.js · bayArea.js · cricket.js</td>
             </tr>
             <tr>
               <td><strong>Podcasts + Timestamp Jumps</strong></td>
               <td class="muted">Apple iTunes Lookup API + Live RSS Feeds (in-app HTML5 audio dock)</td>
-              <td class="mono dim">lib/feeds.js · manutd.js · cricket.js</td>
+              <td class="mono dim">lib/feeds.js · bayArea.js · manutd.js · cricket.js</td>
             </tr>
             <tr>
               <td><strong>Beat News &amp; Fan Buzz</strong></td>
               <td class="muted">Google News RSS, Beat Outlet RSS &amp; Reddit JSON/RSS</td>
-              <td class="mono dim">lib/feeds.js · hub.js · cricket.js</td>
+              <td class="mono dim">lib/feeds.js · bayArea.js · hub.js · cricket.js</td>
             </tr>
           </tbody>
         </table>
@@ -289,7 +289,7 @@
       <div class="panel-head">
         <div>
           <div class="section-eyebrow">03 · Fork &amp; Personalize</div>
-          <h2 class="guide-h2">How to Swap in Your Own Teams</h2>
+          <h2 class="guide-h2">How to Swap or Add Your Own Teams</h2>
         </div>
         <div class="seg-bar" id="sportTabs">
           <button class="seg-btn active" data-sport="nba" onclick="setSport('nba')">NBA</button>
@@ -304,7 +304,7 @@
       <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
         <div class="recipe-step-title">Global Branding, Colors &amp; App Icon</div>
         <p class="recipe-step-note">
-          Once your team IDs are swapped, make the app unmistakably yours in three tiny edits:
+          Once your team IDs are wired, make the app unmistakably yours in four quick edits:
         </p>
         <div class="tour-grid" style="margin-top:10px;">
           <div class="tour-card">
@@ -313,11 +313,11 @@
           </div>
           <div class="tour-card">
             <div class="tour-card-title">2. Team Accent Themes</div>
-            <p class="tour-card-desc">Edit the <span class="pill-inline">[data-theme="..."]</span> CSS variables at the top of <span class="pill-inline">public/styles.css</span> to match your teams' exact primary colors.</p>
+            <p class="tour-card-desc">Edit or add <span class="pill-inline">[data-theme="..."]</span> CSS variables at the top of <span class="pill-inline">public/styles.css</span> to match your teams' exact primary colors.</p>
           </div>
           <div class="tour-card">
-            <div class="tour-card-title">3. Team Switcher &amp; Labels</div>
-            <p class="tour-card-desc">Update <span class="pill-inline">TEAM_META</span> in <span class="pill-inline">public/app.js</span> and the 5 pill buttons inside <span class="pill-inline">#teamSwitch</span> in <span class="pill-inline">public/index.html</span>.</p>
+            <div class="tour-card-title">3. Team Switcher &amp; Routes</div>
+            <p class="tour-card-desc">Update <span class="pill-inline">TEAM_META</span> &amp; <span class="pill-inline">ROUTE_MAP</span> in <span class="pill-inline">public/app.js</span> and the team pill buttons inside <span class="pill-inline">#teamSwitch</span> in <span class="pill-inline">public/index.html</span>.</p>
           </div>
           <div class="tour-card">
             <div class="tour-card-title">4. Local Watch App Links</div>
@@ -339,10 +339,11 @@
       <div class="grid-2">
         <div>
           <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Backend &amp; Data Engines</div>
-          <div class="file-row"><span class="file-path">server.js</span><span class="file-desc">Express API routes, SWR cache &amp; static serving</span></div>
-          <div class="file-row"><span class="file-path">lib/hub.js</span><span class="file-desc">Unified 5-team Hub calendar, results &amp; headlines</span></div>
-          <div class="file-row"><span class="file-path">lib/espn.js</span><span class="file-desc">NBA team, scoreboard, schedule, box scores &amp; roster</span></div>
-          <div class="file-row"><span class="file-path">lib/lionsEspn.js</span><span class="file-desc">NFL team, scoreboard, schedule, box scores &amp; stats</span></div>
+          <div class="file-row"><span class="file-path">server.js</span><span class="file-desc">Express API routes (all 7 teams), SWR cache &amp; static serving</span></div>
+          <div class="file-row"><span class="file-path">lib/hub.js</span><span class="file-desc">Unified 7-team Hub calendar, results &amp; headlines</span></div>
+          <div class="file-row"><span class="file-path">lib/espn.js</span><span class="file-desc">Parameterized NBA engine (Pistons, Warriors, or any NBA team)</span></div>
+          <div class="file-row"><span class="file-path">lib/lionsEspn.js</span><span class="file-desc">Parameterized NFL engine (Lions, 49ers, or any NFL team)</span></div>
+          <div class="file-row"><span class="file-path">lib/bayArea.js</span><span class="file-desc">Warriors &amp; 49ers configs, markets, feeds, podcasts &amp; cap data</span></div>
           <div class="file-row"><span class="file-path">lib/manutd.js</span><span class="file-desc">Soccer (EPL/UCL/FA Cup) fixtures, stats &amp; feeds</span></div>
           <div class="file-row"><span class="file-path">lib/cricket.js</span><span class="file-desc">Cricbuzz live matches, scorecards &amp; cricket feeds</span></div>
           <div class="file-row"><span class="file-path">lib/markets.js</span><span class="file-desc">Sportsbook line snapshots &amp; Polymarket futures</span></div>
@@ -351,11 +352,11 @@
         </div>
         <div>
           <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Frontend &amp; Widget</div>
-          <div class="file-row"><span class="file-path">public/index.html</span><span class="file-desc">App shell, team switcher, modals &amp; audio dock</span></div>
+          <div class="file-row"><span class="file-path">public/index.html</span><span class="file-desc">App shell, 7-team switcher, modals &amp; audio dock</span></div>
           <div class="file-row"><span class="file-path">public/styles.css</span><span class="file-desc">Minimalist dark theme, team accents &amp; mobile layout</span></div>
-          <div class="file-row"><span class="file-path">public/app.js</span><span class="file-desc">Router, Hub, NBA, NFL, charts, scorecards &amp; Watch links</span></div>
+          <div class="file-row"><span class="file-path">public/app.js</span><span class="file-desc">Router, Hub, shared NBA/NFL renderers, charts &amp; Watch links</span></div>
           <div class="file-row"><span class="file-path">public/teams.js</span><span class="file-desc">Soccer &amp; Cricket 7-tab renderers + XI builders</span></div>
-          <div class="file-row"><span class="file-path">public/widget.html</span><span class="file-desc">2×2 scrollable Android home-screen live widget</span></div>
+          <div class="file-row"><span class="file-path">public/widget.html</span><span class="file-desc">2×2 scrollable home-screen widget (supports ?team= filter)</span></div>
           <div class="file-row"><span class="file-path">public/guide.html</span><span class="file-desc">This interactive walkthrough &amp; customization guide</span></div>
           <div class="file-row"><span class="file-path">public/manifest.json</span><span class="file-desc">PWA manifest &amp; 192/512 home-screen icons</span></div>
         </div>
@@ -366,8 +367,8 @@
     <section class="panel" id="deploy">
       <div class="panel-head">
         <div>
-          <div class="section-eyebrow">05 · Quick Start</div>
-          <h2 class="guide-h2">Run Locally &amp; Deploy Your Own Fork</h2>
+          <div class="section-eyebrow">05 · Quick Start &amp; Sharing</div>
+          <h2 class="guide-h2">Run Locally, Deploy &amp; Share With Friends</h2>
         </div>
         <span class="tag">Node.js 20+</span>
       </div>
@@ -406,9 +407,9 @@ npm start
       <div class="recipe-step">
         <span class="step-badge">3</span>
         <div class="recipe-step-body">
-          <div class="recipe-step-title">Install on your phone + add the 2×2 Live Widget</div>
+          <div class="recipe-step-title">Install on your phone + share team-filtered links &amp; widgets</div>
           <p class="recipe-step-note">
-            Open your deployed URL in Chrome on Android (or Safari on iOS) and tap <strong>Add to Home Screen</strong> for a full-screen app with your custom icon. For a live 2×2 scrollable home-screen widget on Android, tap <strong>2×2 Widget</strong> in the app header for copy-paste Web Widget / KWGT setup.
+            Open your deployed URL in Chrome (Android) or Safari (iOS) → <strong>Add to Home Screen</strong> for a full-screen app with your custom icon. Share direct team links like <span class="pill-inline">/?team=warriors</span> or <span class="pill-inline">/?team=niners</span>, or filter the 2×2 Android widget to specific teams with <span class="pill-inline">/widget?team=warriors,niners</span>.
           </p>
         </div>
       </div>
@@ -425,16 +426,16 @@ npm start
   <script>
     const TOUR_DATA = {
       hub: {
-        summary: 'The All Teams Hub gives you a single above-the-fold pulse across all 5 teams the moment you open SportsHub.',
+        summary: 'The All Teams Hub gives you a single above-the-fold pulse across all 7 teams the moment you open SportsHub.',
         cards: [
-          ['5 Live Team Cards', 'Each card shows live scores or a live countdown to tipoff/kickoff/first ball. Tap any card to jump into that team\'s full 7-tab corner.'],
-          ['Matches (Upcoming / Recent)', 'Toggle instantly between your combined chronological schedule and recently finished games across all 5 teams.'],
+          ['7 Live Team Cards', 'Pistons, Warriors, Lions, 49ers, Man Utd, India, and SRH — each card shows live scores or a live countdown. Tap any card (or share /?team=warriors) to jump straight in.'],
+          ['Matches (Upcoming / Recent)', 'Toggle instantly between your combined chronological schedule and recently finished games across all 7 teams.'],
           ['1-Tap Scorecards from the Hub', 'Tap any completed or live match in Recent to open the full NBA/NFL/Soccer box score or Cricket batting & bowling scorecard right in place.'],
-          ['Unified Headlines Filter', 'Filter breaking team news by All, Pistons, Lions, Man Utd, India, or SRH without leaving the home screen.']
+          ['Unified Headlines Filter', 'Filter breaking team news by All, Pistons, Warriors, Lions, 49ers, Man Utd, India, or SRH without leaving the home screen.']
         ]
       },
       tabs: {
-        summary: 'Every team shares the exact same minimalist 7-tab layout so switching sports feels effortless.',
+        summary: 'Every team shares the exact same minimalist 7-tab layout — powered by reusable NBA, NFL, Soccer, and Cricket renderers.',
         cards: [
           ['Overview & Games', 'Hero matchup card with countdown or live score, Last Match strip, Recent/Upcoming toggle, and full league standings/tables right underneath.'],
           ['Markets', 'Live sportsbook spread, total, and moneyline progression charts tracked over time, paired with Polymarket futures & sparklines.'],
@@ -447,7 +448,7 @@ npm start
         cards: [
           ['In-App Cricket Scorecards', 'India Men\'s Cricket & SRH matches open a full mobile scorecard modal with Innings switchers, Batting, Bowling, Extras, Fall of Wickets, and Player of the Match.'],
           ['In-App NBA, NFL & Soccer Box Scores', 'Sticky player columns scroll horizontally inside the modal so wide stat tables never break mobile layout.'],
-          ['Native App Deep Links (USA)', 'Tap ▶ NBA App ↗, ▶ Peacock ↗, ▶ Cricbuzz ↗, ▶ ESPN ↗, ▶ FOX Sports ↗, or ▶ Paramount+ ↗ on Android to jump directly into your installed streaming app.'],
+          ['Native App Deep Links (USA)', 'Tap ▶ NBA App ↗, ▶ NFL App ↗, ▶ Peacock ↗, ▶ Cricbuzz ↗, ▶ ESPN ↗, ▶ FOX Sports ↗, or ▶ Paramount+ ↗ on Android to jump directly into your installed streaming app.'],
           ['No Unrelated Clutter', 'Cricket views are strictly scoped to India Men\'s Cricket and SRH — no random domestic/world matches crowding your screen.']
         ]
       },
@@ -455,8 +456,8 @@ npm start
         summary: 'Keep ongoing scores pinned right on your Android home screen in a crisp 2×2 scrollable tile.',
         cards: [
           ['Live-First Auto Sorting', 'Ongoing LIVE matches automatically float to the top of the 2×2 widget, refreshing every 25 seconds.'],
-          ['Card Snap or Compact List', 'Swipe vertically one team per card, or switch to List mode to see all 5 teams at a glance inside a 2×2 square.'],
-          ['Transparent Glass Mode', 'Add ?bg=transparent to blend cleanly over your phone wallpaper, or ?liveOnly=1 to show only active games.'],
+          ['Card Snap or Compact List', 'Swipe vertically one team per card, or switch to List mode to see all 7 teams at a glance inside a 2×2 square.'],
+          ['Per-Team Filter & Glass Mode', 'Add ?team=warriors,niners to show only specific teams, ?bg=transparent to blend over your wallpaper, or ?liveOnly=1 for active games only.'],
           ['1-Tap Deep Link', 'Tapping any team inside the widget opens SportsHub directly to that team\'s page.']
         ]
       }
@@ -464,48 +465,48 @@ npm start
 
     const SPORT_RECIPES = {
       nba: {
-        intro: 'Swap Detroit Pistons to any of the 30 NBA teams (e.g. Lakers = 13, Celtics = 2, Warriors = 9, Knicks = 18).',
+        intro: 'lib/espn.js and renderNbaTeam() are parameterized — swap an existing NBA team or add another (e.g. Lakers = 13, Celtics = 2, Warriors = 9, Knicks = 18) with zero duplicated ESPN or UI code.',
         steps: [
           {
-            title: '1. Find your team\'s ESPN NBA ID & swap constants',
-            note: 'Look up your team ID at site.api.espn.com/apis/site/v2/sports/basketball/nba/teams, then update lib/espn.js:',
-            file: 'lib/espn.js',
-            code: `const PISTONS_ID = '13';   // e.g. 13 = Los Angeles Lakers\nconst PISTONS_ABBR = 'LAL';`
+            title: '1. Define an ESPN NBA team config object',
+            note: 'Look up any NBA team ID at site.api.espn.com/apis/site/v2/sports/basketball/nba/teams and pass it into lib/espn.js (see WARRIORS_CFG in lib/bayArea.js):',
+            file: 'lib/bayArea.js',
+            code: `const LAKERS_CFG = {\n  id: '13', abbr: 'LAL', name: 'Los Angeles Lakers', shortName: 'Lakers',\n  logo: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png',\n  fallbackBroadcast: 'Spectrum SportsNet', radio: 'ESPN LA 710',\n  keyword: 'lakers', conference: 'west'\n};\n// Reuse fetchTeamInfo(LAKERS_CFG), fetchSchedule(LAKERS_CFG), fetchStandings(LAKERS_CFG)!`
           },
           {
-            title: '2. Update keywords, podcasts (Apple IDs) & subreddit',
-            note: 'Swap team/player highlight filters, Apple Podcasts collection IDs (from any podcasts.apple.com URL), and the subreddit name in lib/feeds.js:',
-            file: 'lib/feeds.js',
-            code: `const PISTONS_KEYWORDS = ['lakers', 'lebron', 'anthony davis', 'jj redick'];\nconst PODCAST_SHOWS = [\n  { appleId: '1142079807', name: 'Locked On Lakers', hosts: 'Anthony & Andy', type: 'pistons' }\n];\n// And update fetchRedditSub('lakers') in fetchPistonsSocials()`
+            title: '2. Wire podcasts (Apple IDs), YouTube highlights & subreddit',
+            note: 'Copy the Warriors block in lib/bayArea.js to swap keywords, Apple Podcasts IDs (from any podcasts.apple.com URL), and the subreddit name:',
+            file: 'lib/bayArea.js',
+            code: `const LAKERS_KEYWORDS = ['lakers', 'lebron', 'luka', 'austin reaves', 'jj redick'];\nconst LAKERS_PODCAST_SHOWS = [\n  { appleId: '1142079807', name: 'Locked On Lakers', hosts: 'Anthony & Andy', type: 'team' }\n];\n// Subreddit: fetchSubreddit('lakers')`
           },
           {
-            title: '3. Update team label, logo & optional salary cap table',
-            note: 'Update TEAM_META.pistons in public/app.js (logo URL uses the team abbr, e.g. /nba/500/lal.png) and edit lib/capData.js for your roster payroll.',
+            title: '3. Register routes & reuse renderNbaTeam() in the UI',
+            note: 'Add /api/<team>/* routes in server.js, then add one entry each to TEAM_META, NBA_TEAM_UI, and ROUTE_MAP in public/app.js:',
             file: 'public/app.js',
-            code: `pistons: { name: 'Lakers', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png', statsLabel: 'Stats', capLabel: 'Cap' }`
+            code: `TEAM_META.lakers = { name: 'Lakers', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/lal.png', statsLabel: 'Stats', capLabel: 'Cap' };\nNBA_TEAM_UI.lakers = { fullName: 'Los Angeles Lakers', shortName: 'Lakers', city: 'Los Angeles', radio: 'ESPN LA 710', subreddit: 'r/lakers', confLabel: 'West', defaultConf: 'west', calcPrefix: 'la_' };`
           }
         ]
       },
       nfl: {
-        intro: 'Swap Detroit Lions to any of the 32 NFL teams (e.g. Bears = 3, Packers = 9, Chiefs = 12, 49ers = 25).',
+        intro: 'lib/lionsEspn.js and renderNflTeam() are parameterized — swap an existing NFL team or add another (e.g. Bears = 3, Packers = 9, Chiefs = 12, 49ers = 25) cleanly.',
         steps: [
           {
-            title: '1. Swap the ESPN NFL team ID & abbreviation',
-            note: 'Find any NFL team ID at site.api.espn.com/apis/site/v2/sports/football/nfl/teams and update lib/lionsEspn.js:',
-            file: 'lib/lionsEspn.js',
-            code: `const LIONS_ID = '25';   // e.g. 25 = San Francisco 49ers\nconst LIONS_ABBR = 'SF';`
+            title: '1. Define an ESPN NFL team config object',
+            note: 'Find any NFL team ID at site.api.espn.com/apis/site/v2/sports/football/nfl/teams and pass it into lib/lionsEspn.js (see NINERS_CFG in lib/bayArea.js):',
+            file: 'lib/bayArea.js',
+            code: `const CHIEFS_CFG = {\n  id: '12', abbr: 'KC', name: 'Kansas City Chiefs', shortName: 'Chiefs',\n  logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png',\n  radio: '96.5 The Fan', keyword: 'chiefs', conference: 'afc'\n};\n// Reuse fetchLionsTeamInfo(CHIEFS_CFG), fetchLionsSchedule(CHIEFS_CFG), fetchNflStandings(CHIEFS_CFG)!`
           },
           {
-            title: '2. Update NFL podcasts, beat writers & subreddit',
-            note: 'Replace keywords, Apple Podcast IDs, Google News queries, and r/detroitlions in lib/lionsFeeds.js:',
-            file: 'lib/lionsFeeds.js',
-            code: `const LIONS_KEYWORDS = ['49ers', 'niners', 'brock purdy', 'kyle shanahan'];\n// Swap r/detroitlions -> r/49ers in fetchLionsSocials()`
+            title: '2. Wire NFL podcasts, beat writers & subreddit',
+            note: 'Copy the 49ers block in lib/bayArea.js to swap keywords, Apple Podcast IDs, Google News queries, and subreddit:',
+            file: 'lib/bayArea.js',
+            code: `const CHIEFS_KEYWORDS = ['chiefs', 'kansas city', 'mahomes', 'kelce', 'andy reid'];\n// Subreddit: fetchSubreddit('KansasCityChiefs')`
           },
           {
-            title: '3. Update logo, markets filter & cap table',
-            note: 'Update TEAM_META.lions in public/app.js, Polymarket team keywords in lib/lionsMarkets.js, and contracts in lib/lionsCapData.js.',
+            title: '3. Register routes & reuse renderNflTeam() in the UI',
+            note: 'Add /api/<team>/* routes in server.js, then add one entry each to TEAM_META, NFL_TEAM_UI, and ROUTE_MAP in public/app.js:',
             file: 'public/app.js',
-            code: `lions: { name: '49ers', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png', statsLabel: 'Stats', capLabel: 'Cap' }`
+            code: `TEAM_META.chiefs = { name: 'Chiefs', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/kc.png', statsLabel: 'Stats', capLabel: 'Cap' };\nNFL_TEAM_UI.chiefs = { fullName: 'Kansas City Chiefs', shortName: 'Chiefs', city: 'Kansas City', radio: '96.5 The Fan', subreddit: 'r/KansasCityChiefs', confLabel: 'AFC', calcPrefix: 'kc_' };`
           }
         ]
       },
