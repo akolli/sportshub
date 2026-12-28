@@ -71,7 +71,7 @@ a:hover { color: var(--accent); }
   max-width: 1120px;
   margin: 0 auto;
   height: 54px;
-  padding: 0 20px;
+  padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -285,7 +285,7 @@ a:hover { color: var(--accent); }
 .subnav-inner {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
   display: flex;
   gap: 20px;
   overflow-x: auto;
@@ -322,7 +322,7 @@ a:hover { color: var(--accent); }
 .container {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 28px 20px 104px;
+  padding: 28px max(20px, env(safe-area-inset-right)) 104px max(20px, env(safe-area-inset-left));
 }
 
 .stack { display: flex; flex-direction: column; gap: 24px; }
@@ -872,22 +872,106 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .empty { text-align: center; padding: 34px 16px; color: var(--muted); font-size: 0.84rem; }
 
-@media (max-width: 980px) {
-  .hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* ================= UNFOLDED FOLDABLES & COMPACT TABLETS (681px–980px) =================
+   Covers iPhone Duo unfolded (890×626), Pixel Fold unfolded (768–840px), Galaxy Z Fold unfolded (~690–740px) */
+@media (min-width: 681px) and (max-width: 980px) {
+  .header-row {
+    gap: 10px;
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  }
+  .live-status { display: none; }
+  .team-switch { flex: 1; min-width: 0; }
+  .ts-btn { padding: 5px 9px; font-size: 0.76rem; }
+  .header-meta { gap: 6px; }
+  .quiet-btn { padding: 5px 8px; font-size: 0.73rem; }
+  .hide-xs { display: none; }
+
+  .container {
+    padding: 18px max(14px, env(safe-area-inset-right)) 96px max(14px, env(safe-area-inset-left));
+  }
+  .subnav-inner {
+    padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+  }
+  .stack { gap: 16px; }
+  .panel { padding: 16px 17px; }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .vid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .hub-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .metrics-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+  /* Dual-Pane Team Overview when unfolded: Left = Live/Next Match Hero + Metrics, Right = Latest Headlines */
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    column-gap: 14px;
+    row-gap: 12px;
+    align-items: start;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .hero-card,
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .metrics-row {
+    grid-column: 1;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .metrics-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .hero-card:first-child + .metrics-row + .panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .hero-card {
+    padding: 16px 16px;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .hero-match {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .hero-team-name { font-size: 0.96rem; }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .hero-score { font-size: 1.5rem; }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .hero-countdown { font-size: 1.05rem; }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .crest-chip-lg,
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .opp-emblem { width: 40px; height: 40px; }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) .crest-chip-lg img { width: 30px; height: 30px; }
 }
 
+@media (min-width: 681px) and (max-width: 759px) {
+  .hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ================= SHORT-HEIGHT LANDSCAPE (iPhone Duo unfolded 890×626, Pixel Fold landscape) ================= */
+@media (min-width: 681px) and (max-height: 700px) {
+  .header-row { height: 46px; }
+  .sub-tab { padding: 8px 2px; }
+  .container { padding-top: 14px; padding-bottom: 84px; }
+  .stack { gap: 14px; }
+  .panel { padding: 14px 16px; }
+  .panel-head { margin-bottom: 11px; }
+  .hub-card { padding: 11px 12px; gap: 7px; }
+  .hub-card-next { padding-top: 7px; }
+  .modal-backdrop { padding: 10px; }
+  .modal-panel { max-height: 92dvh; }
+  .modal-head { padding: 10px 14px; }
+  .modal-body { padding: 12px 14px; }
+  .picker-grid { max-height: 36dvh; }
+  .picker-chips { max-height: 54px; padding-bottom: 8px; margin-bottom: 8px; }
+  .picker-foot { margin-top: 10px; padding-top: 10px; }
+  .yt-frame { max-height: 66dvh; width: auto; margin: 0 auto; }
+}
+
+/* ================= PHONES & CLOSED FOLDABLE COVER SCREENS (<= 680px) =================
+   Covers iPhone Duo closed (466×678), standard iPhone (390×844), Z Fold outer cover (344×882) */
 @media (max-width: 680px) {
-  .container { padding: 16px 12px 96px; }
+  .container { padding: 16px max(12px, env(safe-area-inset-right)) 96px max(12px, env(safe-area-inset-left)); }
   .stack { gap: 16px; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel { padding: 15px 14px; border-radius: 11px; }
   .panel-head { margin-bottom: 12px; gap: 8px; }
 
-  /* Two-Row Mobile Header: Row 1 Brand + Actions, Row 2 Full-Width 6-Team Pill Bar */
+  /* Two-Row Mobile Header: Row 1 Brand + Actions, Row 2 Full-Width Team Pill Bar */
   .header-row {
     height: auto;
-    padding: 8px 10px 9px;
+    padding: 8px max(10px, env(safe-area-inset-right)) 9px max(10px, env(safe-area-inset-left));
     flex-wrap: wrap;
     gap: 7px;
   }
@@ -898,7 +982,7 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
   .live-status, .hide-xs { display: none; }
   .icon-btn { width: 32px; height: 32px; }
   .quiet-btn { padding: 6px 8px; min-height: 32px; font-size: 0.72rem; }
-  .picker-grid { grid-template-columns: 1fr; max-height: 34vh; }
+  .picker-grid { grid-template-columns: 1fr; max-height: 34dvh; }
   .picker-chips { max-height: 68px; }
 
   .team-switch {
@@ -917,10 +1001,10 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
     text-align: center;
   }
 
-  .subnav-inner { padding: 0 12px; gap: 16px; }
+  .subnav-inner { padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); gap: 16px; }
   .sub-tab { padding: 11px 2px; font-size: 0.82rem; }
 
-  /* Compact 2-Column Mobile Hub so all 5 teams fit cleanly above the fold */
+  /* Compact 2-Column Mobile Hub */
   .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .hub-card { padding: 12px; gap: 8px; }
   .hub-card-name { font-size: 0.85rem; }
@@ -972,11 +1056,88 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
   .modal-body { padding: 14px; }
 
   /* Slim Mobile Audio Dock */
-  .audio-bar { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .audio-bar { padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .audio-inner { gap: 8px; }
   .audio-art, #audioBack15, #audioFwd30, #audioSpeed { display: none; }
   .audio-info { min-width: 0; max-width: none; flex: 1; order: 2; }
   .audio-ctrls { order: 1; }
   #audioClose { order: 3; }
   .audio-scrub { order: 4; flex: 1 0 100%; min-width: 0; }
+}
+
+/* Short Portrait Cover Screen (iPhone Duo closed 466×678) */
+@media (max-width: 680px) and (max-height: 720px) {
+  .modal-panel { max-height: 92dvh; }
+  .modal-head { padding: 11px 14px; }
+  .modal-body { padding: 12px 14px; }
+  .picker-grid { max-height: 29dvh; }
+  .picker-chips { max-height: 52px; padding-bottom: 8px; margin-bottom: 8px; }
+  .picker-foot { margin-top: 10px; padding-top: 10px; }
+}
+
+/* Ultra-Narrow Outer Cover Screen (Galaxy Z Fold 344px) */
+@media (max-width: 375px) {
+  .hide-xxs { display: none; }
+  .brand-name { font-size: 0.84rem; }
+  .quiet-btn { padding: 5px 6px; font-size: 0.69rem; }
+  .icon-btn { width: 30px; height: 30px; }
+}
+
+/* ================= W3C FOLDABLE HARDWARE APIS (PROGRESSIVE ENHANCEMENT) =================
+   Active by default in Chrome on Pixel Fold / Z Fold; supported in Safari 27.1 on iPhone Duo */
+
+/* Book / Side-by-Side Fold: snap dual panes cleanly to hardware segments so nothing straddles the hinge */
+@media (horizontal-viewport-segments: 2) {
+  .container {
+    max-width: none;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .grid-2,
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) {
+    display: grid;
+    grid-template-columns:
+      calc(env(viewport-segment-width 0 0) - 20px)
+      calc(env(viewport-segment-width 1 0) - 20px);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 16px);
+    align-items: start;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .hero-card,
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .metrics-row {
+    grid-column: 1;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) > .hero-card:first-child + .metrics-row + .panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Tabletop / Tent Fold: keep live match hero & video player flat on the upper screen above the hinge */
+@media (vertical-viewport-segments: 2) and (device-posture: folded) {
+  .stack:has(> .hero-card:first-child) > .hero-card {
+    min-height: calc(env(viewport-segment-height 0 0) - 108px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    margin-bottom: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 10px);
+  }
+  #videoModal.modal-backdrop {
+    align-items: flex-start;
+    padding: 0;
+  }
+  #videoModal .modal-panel {
+    max-width: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  #videoModal .modal-body {
+    padding: 8px 12px;
+  }
+  #videoModal .yt-frame {
+    height: calc(env(viewport-segment-height 0 0) - 66px);
+    max-height: none;
+    aspect-ratio: auto;
+    width: 100%;
+  }
 }

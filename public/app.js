@@ -2092,8 +2092,27 @@ window.addEventListener('beforeinstallprompt', (e) => {
   document.getElementById('installAppBtn')?.classList.remove('hidden');
 });
 
+// ---------- FOLDABLE DEVICE POSTURE & VIEWPORT SEGMENTS OBSERVER ----------
+function initFoldablePosture() {
+  const root = document.documentElement;
+  const mqH = window.matchMedia?.('(horizontal-viewport-segments: 2)');
+  const mqV = window.matchMedia?.('(vertical-viewport-segments: 2)');
+  const syncPosture = () => {
+    const posture = navigator.devicePosture?.type || 'continuous';
+    root.setAttribute('data-posture', posture);
+    const seg = mqH?.matches ? 'dual-h' : (mqV?.matches ? 'dual-v' : 'single');
+    root.setAttribute('data-segments', seg);
+  };
+  syncPosture();
+  navigator.devicePosture?.addEventListener?.('change', syncPosture);
+  mqH?.addEventListener?.('change', syncPosture);
+  mqV?.addEventListener?.('change', syncPosture);
+  window.addEventListener('orientationchange', syncPosture, { passive: true });
+}
+
 // Bootstrap
 document.addEventListener('DOMContentLoaded', async () => {
+  initFoldablePosture();
   hydrateCatalogCache();
   hydrateClientCache();
 
