@@ -1863,9 +1863,9 @@ function renderTeamsModal() {
   ).join('');
 
   const filtered = (APP.catalog.teams || []).filter((t) => {
+    if (q) return `${t.name} ${t.shortName} ${t.abbr} ${t.leagueName}`.toLowerCase().includes(q);
     if (lgFilter !== 'all' && t.league !== lgFilter) return false;
-    if (!q) return true;
-    return `${t.name} ${t.shortName} ${t.abbr} ${t.leagueName}`.toLowerCase().includes(q);
+    return true;
   });
 
   const gridHtml = filtered.slice(0, 80).map((t) => {
