@@ -35,6 +35,7 @@ const APP = {
   cache: {},
   ui: {
     hubSchedMode: 'recent', // recent | upcoming
+    hubSchedExpanded: false,
     gamesMode: 'recent', // recent | upcoming
     hubNewsFilter: 'all',
     conf: 'east', // NBA east/west, NFL nfc/afc
@@ -819,10 +820,17 @@ function renderHub() {
 
   const schedMode = APP.ui.hubSchedMode || 'recent';
   const recentList = hd.recentResults || [];
-  const hasLiveNow = recentList.some((r) => r.isLive) || (hd.calendar || []).some((e) => e.isLive);
+  const upcomingList = hd.calendar || [];
+  const hasLiveNow = recentList.some((r) => r.isLive) || upcomingList.some((e) => e.isLive);
+  const fullSchedList = (schedMode === 'recent' ? recentList : upcomingList).slice(0, 14);
+  const liveCount = fullSchedList.filter((e) => e.isLive).length;
+  const collapsedLimit = Math.max(5, liveCount);
+  const isExpanded = Boolean(APP.ui.hubSchedExpanded);
+  const visibleSched = isExpanded ? fullSchedList : fullSchedList.slice(0, collapsedLimit);
+  const hiddenCount = Math.max(0, fullSchedList.length - visibleSched.length);
 
   const schedRowsHtml = schedMode === 'recent'
-    ? (recentList.slice(0, 14).map((ev) => {
+    ? (visibleSched.map((ev) => {
         const tagCls = ev.isLive ? 'tag-live' : (ev.outcome === 'W' ? 'tag-win' : ev.outcome === 'L' ? 'tag-loss' : '');
         const clickFn = ev.boxSport && ev.gameId
           ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}'${ev.leagueSlug ? `,'${esc(ev.leagueSlug)}'` : ''})`
@@ -850,7 +858,7 @@ function renderHub() {
           </div>
         `;
       }).join('') || '<div class="empty">No recent results loaded yet.</div>')
-    : ((hd.calendar || []).slice(0, 14).map((ev) => {
+    : (visibleSched.map((ev) => {
         const clickFn = ev.boxSport && ev.gameId
           ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}'${ev.leagueSlug ? `,'${esc(ev.leagueSlug)}'` : ''})`
           : (ev.teamKey === 'pistons' || ev.teamKey === 'warriors') && ev.gameId ? `openBox('${esc(ev.gameId)}','nba')`
@@ -869,6 +877,10 @@ function renderHub() {
         </div>
       `;
       }).join('') || '<div class="empty">No upcoming games.</div>');
+
+  const schedExpandBtnHtml = fullSchedList.length > collapsedLimit
+    ? `<button class="quiet-btn" style="width:100%;margin-top:10px;padding:8px 12px;" onclick="toggleHubSchedExpand()">${isExpanded ? 'Show fewer matches ↑' : `Show ${hiddenCount} more ${hiddenCount === 1 ? 'match' : 'matches'} ↓`}</button>`
+    : '';
 
   const f = APP.ui.hubNewsFilter;
   const newsFilterValid = f === 'all' || keys.includes(f);
@@ -890,6 +902,7 @@ function renderHub() {
             </div>
           </div>
           <div class="list-rows">${schedRowsHtml}</div>
+          ${schedExpandBtnHtml}
         </div>
 
         <div class="panel">
@@ -1861,7 +1874,8 @@ window.goTab = goTab;
 window.openBox = openBox;
 window.openVideo = openVideo;
 window.playPod = playPod;
-window.setHubSched = (m) => { APP.ui.hubSchedMode = m; renderCurrent(); };
+window.setHubSched = (m) => { APP.ui.hubSchedMode = m; APP.ui.hubSchedExpanded = false; renderCurrent(); };
+window.toggleHubSchedExpand = () => { APP.ui.hubSchedExpanded = !APP.ui.hubSchedExpanded; renderCurrent(); };
 window.setGamesMode = (m) => { APP.ui.gamesMode = m; renderCurrent(); };
 window.setHubNews = (k) => { APP.ui.hubNewsFilter = k; renderCurrent(); };
 window.setConf = (c) => { APP.ui.conf = c; renderCurrent(); };
