@@ -249,6 +249,9 @@ a:hover { color: var(--accent); }
 }
 
 .quiet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--muted);
@@ -904,6 +907,7 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
   .stack:has(> .hero-card:first-child):has(> .metrics-row) {
     display: grid;
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    grid-template-rows: auto 1fr;
     column-gap: 14px;
     row-gap: 12px;
     align-items: start;
@@ -1101,6 +1105,9 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
       calc(env(viewport-segment-width 1 0) - 20px);
     column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 16px);
     align-items: start;
+  }
+  .stack:has(> .hero-card:first-child):has(> .metrics-row) {
+    grid-template-rows: auto 1fr;
   }
   .stack:has(> .hero-card:first-child):has(> .metrics-row) > .hero-card,
   .stack:has(> .hero-card:first-child):has(> .metrics-row) > .metrics-row {
