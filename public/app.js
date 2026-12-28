@@ -26,7 +26,7 @@ function loadSavedTeams() {
 
 const APP = {
   team: 'hub', // hub | any curated or catalog team key
-  tab: 'overview', // overview | games | markets | stats | media | buzz | cap
+  tab: 'overview', // overview | games | standings | markets | stats | media | buzz | cap
   myTeams: loadSavedTeams(),
   catalog: null,
   catalogByKey: {},
@@ -34,7 +34,7 @@ const APP = {
   lionsAccent: localStorage.getItem('lc_accent') || 'lions-honolulu',
   cache: {},
   ui: {
-    hubSchedMode: 'upcoming', // upcoming | recent
+    hubSchedMode: 'recent', // recent | upcoming
     gamesMode: 'recent', // recent | upcoming
     hubNewsFilter: 'all',
     conf: 'east', // NBA east/west, NFL nfc/afc
@@ -356,8 +356,14 @@ function syncHeader() {
   else logo.classList.add('hidden');
 
   const isCurated = CURATED_SET.has(APP.team);
+  const standingsBtn = document.getElementById('tabLabelStandings');
   const statsBtn = document.getElementById('tabLabelStats');
   const capBtn = document.getElementById('tabLabelCap');
+  if (standingsBtn) {
+    const hasTable = m.sport !== 'cricket' || APP.team === 'srh';
+    standingsBtn.textContent = (m.sport === 'soccer' || APP.team === 'srh') ? 'Table' : 'Standings';
+    standingsBtn.classList.toggle('hidden', !hasTable);
+  }
   statsBtn.textContent = m.statsLabel || 'Stats';
   statsBtn.classList.toggle('hidden', !isCurated && m.sport === 'cricket');
   capBtn.textContent = m.capLabel || 'Cap';
@@ -811,7 +817,7 @@ function renderHub() {
     `;
   }).join('');
 
-  const schedMode = APP.ui.hubSchedMode || 'upcoming';
+  const schedMode = APP.ui.hubSchedMode || 'recent';
   const recentList = hd.recentResults || [];
   const hasLiveNow = recentList.some((r) => r.isLive) || (hd.calendar || []).some((e) => e.isLive);
 
@@ -879,8 +885,8 @@ function renderHub() {
           <div class="panel-head">
             <div class="panel-title">Matches</div>
             <div class="seg-bar">
-              <button class="seg-btn ${schedMode === 'upcoming' ? 'active' : ''}" onclick="setHubSched('upcoming')">Upcoming</button>
               <button class="seg-btn ${schedMode === 'recent' ? 'active' : ''}" onclick="setHubSched('recent')">${hasLiveNow ? 'Live &amp; Recent' : 'Recent'}</button>
+              <button class="seg-btn ${schedMode === 'upcoming' ? 'active' : ''}" onclick="setHubSched('upcoming')">Upcoming</button>
             </div>
           </div>
           <div class="list-rows">${schedRowsHtml}</div>
@@ -987,10 +993,7 @@ function renderNbaTeam(teamKey, tab) {
 
   if (tab === 'games') {
     const s = APP.cache[`${teamKey}_games`] || APP.cache[`${teamKey}_overview`];
-    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
     if (!s) return `<div class="skel" style="height:260px"></div>`;
-    const activeConf = (APP.ui.conf === 'east' || APP.ui.conf === 'west') ? APP.ui.conf : cfg.defaultConf;
-    const conf = activeConf === 'west' ? st?.west : st?.east;
     const gm = APP.ui.gamesMode || 'recent';
     const gameRows = gm === 'upcoming'
       ? ((s.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
@@ -1018,26 +1021,34 @@ function renderNbaTeam(teamKey, tab) {
           </div>
           <div class="list-rows">${gameRows}</div>
         </div>
-        ${conf ? `
-          <div class="panel">
-            <div class="panel-head">
-              <div class="panel-title">Standings</div>
-              <div class="seg-bar">
-                <button class="seg-btn ${activeConf !== 'west' ? 'active' : ''}" onclick="setConf('east')">East</button>
-                <button class="seg-btn ${activeConf === 'west' ? 'active' : ''}" onclick="setConf('west')">West</button>
-              </div>
-            </div>
-            <div class="table-wrap"><table class="tbl">
-              <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">GB</th><th class="num">L10</th><th class="num">STRK</th><th class="num">DIFF</th></tr></thead>
-              <tbody>${conf.teams.map((t, i) => `
-                <tr class="${t.isPistons || t.isTeam ? 'hl' : ''} ${i === 5 || i === 9 ? 'cutline' : ''}">
-                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
-                  <td class="num">${t.wins}-${t.losses}</td><td class="num">${esc(t.gb)}</td><td class="num">${esc(t.l10)}</td><td class="num">${esc(t.streak)}</td>
-                  <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
-                </tr>`).join('')}</tbody>
-            </table></div>
+      </div>
+    `;
+  }
+
+  if (tab === 'standings') {
+    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
+    if (!st) return `<div class="skel" style="height:280px"></div>`;
+    const activeConf = (APP.ui.conf === 'east' || APP.ui.conf === 'west') ? APP.ui.conf : cfg.defaultConf;
+    const conf = activeConf === 'west' ? st?.west : st?.east;
+    if (!conf) return `<div class="panel"><div class="empty">Standings unavailable right now.</div></div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">NBA Standings</div><div class="panel-sub">Top 6 Playoffs · 7–10 Play-In</div></div>
+          <div class="seg-bar">
+            <button class="seg-btn ${activeConf !== 'west' ? 'active' : ''}" onclick="setConf('east')">East</button>
+            <button class="seg-btn ${activeConf === 'west' ? 'active' : ''}" onclick="setConf('west')">West</button>
           </div>
-        ` : ''}
+        </div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">GB</th><th class="num">L10</th><th class="num">STRK</th><th class="num">DIFF</th></tr></thead>
+          <tbody>${conf.teams.map((t, i) => `
+            <tr class="${t.isPistons || t.isTeam ? 'hl' : ''} ${i === 5 || i === 9 ? 'cutline' : ''}">
+              <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+              <td class="num">${t.wins}-${t.losses}</td><td class="num">${esc(t.gb)}</td><td class="num">${esc(t.l10)}</td><td class="num">${esc(t.streak)}</td>
+              <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
       </div>
     `;
   }
@@ -1216,10 +1227,7 @@ function renderNflTeam(teamKey, tab) {
 
   if (tab === 'games') {
     const s = APP.cache[`${teamKey}_games`] || APP.cache[`${teamKey}_overview`];
-    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
     if (!s) return `<div class="skel" style="height:260px"></div>`;
-    const activeConf = (APP.ui.conf === 'nfc' || APP.ui.conf === 'afc') ? APP.ui.conf : cfg.defaultConf;
-    const conf = activeConf === 'afc' ? st?.afc : st?.nfc;
     const gm = APP.ui.gamesMode || 'recent';
     const gameRows = gm === 'upcoming'
       ? ((s.schedule?.upcomingGames || []).map((g) => `
@@ -1247,26 +1255,34 @@ function renderNflTeam(teamKey, tab) {
           </div>
           <div class="list-rows">${gameRows}</div>
         </div>
-        ${conf ? `
-          <div class="panel">
-            <div class="panel-head">
-              <div class="panel-title">NFL Playoff Picture</div>
-              <div class="seg-bar">
-                <button class="seg-btn ${activeConf !== 'afc' ? 'active' : ''}" onclick="setConf('nfc')">NFC</button>
-                <button class="seg-btn ${activeConf === 'afc' ? 'active' : ''}" onclick="setConf('afc')">AFC</button>
-              </div>
-            </div>
-            <div class="table-wrap"><table class="tbl">
-              <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">DIV</th><th class="num">PF</th><th class="num">PA</th><th class="num">DIFF</th></tr></thead>
-              <tbody>${conf.teams.map((t, i) => `
-                <tr class="${t.isLions || t.isTeam ? 'hl' : ''} ${i === 0 || i === 6 ? 'cutline' : ''}">
-                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
-                  <td class="num">${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}</td><td class="num">${esc(t.div)}</td><td class="num">${esc(t.pf)}</td><td class="num">${esc(t.pa)}</td>
-                  <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
-                </tr>`).join('')}</tbody>
-            </table></div>
+      </div>
+    `;
+  }
+
+  if (tab === 'standings') {
+    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
+    if (!st) return `<div class="skel" style="height:280px"></div>`;
+    const activeConf = (APP.ui.conf === 'nfc' || APP.ui.conf === 'afc') ? APP.ui.conf : cfg.defaultConf;
+    const conf = activeConf === 'afc' ? st?.afc : st?.nfc;
+    if (!conf) return `<div class="panel"><div class="empty">Standings unavailable right now.</div></div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">NFL Playoff Picture</div><div class="panel-sub">#1 Bye · Top 7 Playoffs</div></div>
+          <div class="seg-bar">
+            <button class="seg-btn ${activeConf !== 'afc' ? 'active' : ''}" onclick="setConf('nfc')">NFC</button>
+            <button class="seg-btn ${activeConf === 'afc' ? 'active' : ''}" onclick="setConf('afc')">AFC</button>
           </div>
-        ` : ''}
+        </div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Team</th><th class="num">W-L</th><th class="num">DIV</th><th class="num">PF</th><th class="num">PA</th><th class="num">DIFF</th></tr></thead>
+          <tbody>${conf.teams.map((t, i) => `
+            <tr class="${t.isLions || t.isTeam ? 'hl' : ''} ${i === 0 || i === 6 ? 'cutline' : ''}">
+              <td><span class="mono dim" style="display:inline-block;width:20px;">${t.seed}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+              <td class="num">${t.wins}-${t.losses}${t.ties ? `-${t.ties}` : ''}</td><td class="num">${esc(t.div)}</td><td class="num">${esc(t.pf)}</td><td class="num">${esc(t.pa)}</td>
+              <td class="num ${t.diffNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.diff)}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
       </div>
     `;
   }
@@ -1589,7 +1605,8 @@ const ROUTE_MAP = {
   hub: { overview: [['hub', '/api/hub']] },
   pistons: {
     overview: [['pistons_overview', '/api/overview']],
-    games: [['pistons_games', '/api/schedule'], ['pistons_standings', '/api/standings']],
+    games: [['pistons_games', '/api/schedule']],
+    standings: [['pistons_standings', '/api/standings']],
     markets: [['pistons_markets', '/api/markets']],
     stats: [['pistons_roster', '/api/roster']],
     media: [['pistons_videos', '/api/videos'], ['pistons_podcasts', '/api/podcasts']],
@@ -1598,7 +1615,8 @@ const ROUTE_MAP = {
   },
   warriors: {
     overview: [['warriors_overview', '/api/warriors/overview']],
-    games: [['warriors_games', '/api/warriors/schedule'], ['warriors_standings', '/api/warriors/standings']],
+    games: [['warriors_games', '/api/warriors/schedule']],
+    standings: [['warriors_standings', '/api/warriors/standings']],
     markets: [['warriors_markets', '/api/warriors/markets']],
     stats: [['warriors_roster', '/api/warriors/roster']],
     media: [['warriors_videos', '/api/warriors/videos'], ['warriors_podcasts', '/api/warriors/podcasts']],
@@ -1607,7 +1625,8 @@ const ROUTE_MAP = {
   },
   lions: {
     overview: [['lions_overview', '/api/lions/overview']],
-    games: [['lions_games', '/api/lions/schedule'], ['lions_standings', '/api/lions/standings']],
+    games: [['lions_games', '/api/lions/schedule']],
+    standings: [['lions_standings', '/api/lions/standings']],
     markets: [['lions_markets', '/api/lions/markets']],
     stats: [['lions_roster', '/api/lions/roster']],
     media: [['lions_videos', '/api/lions/videos'], ['lions_podcasts', '/api/lions/podcasts']],
@@ -1616,7 +1635,8 @@ const ROUTE_MAP = {
   },
   niners: {
     overview: [['niners_overview', '/api/niners/overview']],
-    games: [['niners_games', '/api/niners/schedule'], ['niners_standings', '/api/niners/standings']],
+    games: [['niners_games', '/api/niners/schedule']],
+    standings: [['niners_standings', '/api/niners/standings']],
     markets: [['niners_markets', '/api/niners/markets']],
     stats: [['niners_roster', '/api/niners/roster']],
     media: [['niners_videos', '/api/niners/videos'], ['niners_podcasts', '/api/niners/podcasts']],
@@ -1626,6 +1646,7 @@ const ROUTE_MAP = {
   manutd: {
     overview: [['manutd_overview', '/api/manutd/overview']],
     games: [['manutd_overview', '/api/manutd/overview']],
+    standings: [['manutd_overview', '/api/manutd/overview']],
     markets: [['manutd_markets', '/api/manutd/markets']],
     stats: [['manutd_roster', '/api/manutd/roster']],
     media: [['manutd_videos', '/api/manutd/videos'], ['manutd_podcasts', '/api/manutd/podcasts']],
@@ -1635,6 +1656,7 @@ const ROUTE_MAP = {
   india: {
     overview: [['india_overview', '/api/india/overview']],
     games: [['india_overview', '/api/india/overview']],
+    standings: [['india_overview', '/api/india/overview']],
     markets: [['india_markets', '/api/india/markets']],
     stats: [['india_overview', '/api/india/overview']],
     media: [['india_videos', '/api/india/videos'], ['india_podcasts', '/api/india/podcasts']],
@@ -1644,6 +1666,7 @@ const ROUTE_MAP = {
   srh: {
     overview: [['srh_overview', '/api/srh/overview']],
     games: [['srh_overview', '/api/srh/overview']],
+    standings: [['srh_overview', '/api/srh/overview']],
     markets: [['srh_markets', '/api/srh/markets']],
     stats: [['srh_overview', '/api/srh/overview']],
     media: [['srh_videos', '/api/srh/videos'], ['srh_podcasts', '/api/srh/podcasts']],
@@ -1743,7 +1766,7 @@ function getPairsFor(team, tab) {
   if (map) return map[tab] || [];
   // Dynamic catalog team routes (/api/team/:key/*)
   const enc = encodeURIComponent(team);
-  if (tab === 'overview' || tab === 'games') return [[`${team}_overview`, `/api/team/${enc}/overview`]];
+  if (tab === 'overview' || tab === 'games' || tab === 'standings') return [[`${team}_overview`, `/api/team/${enc}/overview`]];
   if (tab === 'markets') return [[`${team}_markets`, `/api/team/${enc}/markets`]];
   if (tab === 'stats') return [[`${team}_roster`, `/api/team/${enc}/roster`]];
   if (tab === 'media') return [[`${team}_videos`, `/api/team/${enc}/videos`], [`${team}_podcasts`, `/api/team/${enc}/podcasts`]];

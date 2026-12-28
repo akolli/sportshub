@@ -72,7 +72,6 @@ window.renderManUtd = function renderManUtd(tab) {
   if (tab === 'games') {
     const ov = APP.cache.manutd_overview;
     if (!ov) return `<div class="skel" style="height:260px"></div>`;
-    const table = ov.standings?.table || [];
     const gm = APP.ui.gamesMode || 'recent';
     const matchRows = gm === 'upcoming'
       ? ((ov.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
@@ -89,30 +88,37 @@ window.renderManUtd = function renderManUtd(tab) {
         `).join('') || '<div class="empty">No recent matches found.</div>');
 
     return `
-      <div class="stack">
-        <div class="panel">
-          <div class="panel-head">
-            <div><div class="panel-title">Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap for match stats &amp; XI' : 'EPL, UCL &amp; FA Cup'}</div></div>
-            <div class="seg-bar">
-              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
-              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
-            </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap for match stats &amp; XI' : 'EPL, UCL &amp; FA Cup'}</div></div>
+          <div class="seg-bar">
+            <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+            <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
           </div>
-          <div class="list-rows">${matchRows}</div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><div class="panel-title">Premier League Table</div><span class="panel-sub">Top 4 UCL · 18–20 Relegation</span></div>
-          <div class="table-wrap"><table class="tbl">
-            <thead><tr><th>Club</th><th class="num">MP</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GD</th><th class="num">PTS</th></tr></thead>
-            <tbody>${table.map((t, i) => `
-              <tr class="${t.isManUtd ? 'hl' : ''} ${i === 3 || i === 16 ? 'cutline' : ''}">
-                <td><span class="mono dim" style="display:inline-block;width:20px;">${t.rank}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
-                <td class="num">${t.mp}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td>
-                <td class="num ${t.gdNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.gd)}</td>
-                <td class="num" style="font-weight:600;">${t.pts}</td>
-              </tr>`).join('')}</tbody>
-          </table></div>
-        </div>
+        <div class="list-rows">${matchRows}</div>
+      </div>
+    `;
+  }
+
+  if (tab === 'standings') {
+    const ov = APP.cache.manutd_overview;
+    if (!ov) return `<div class="skel" style="height:280px"></div>`;
+    const table = ov.standings?.table || [];
+    if (!table.length) return `<div class="panel"><div class="empty">Premier League table unavailable right now.</div></div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Premier League Table</div><span class="panel-sub">Top 4 UCL · 18–20 Relegation</span></div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Club</th><th class="num">MP</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GD</th><th class="num">PTS</th></tr></thead>
+          <tbody>${table.map((t, i) => `
+            <tr class="${t.isManUtd ? 'hl' : ''} ${i === 3 || i === 16 ? 'cutline' : ''}">
+              <td><span class="mono dim" style="display:inline-block;width:20px;">${t.rank}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+              <td class="num">${t.mp}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td>
+              <td class="num ${t.gdNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.gd)}</td>
+              <td class="num" style="font-weight:600;">${t.pts}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
       </div>
     `;
   }
@@ -464,7 +470,6 @@ window.renderSrh = function renderSrh(tab) {
               </div>
             `).join('')
           : '<div class="empty">IPL 2027 match schedule TBA — expected March 2027.</div>');
-    const table = sched.ipl2026Standings || [];
     return `
       <div class="stack">
         ${liveList.length ? `
@@ -486,19 +491,27 @@ window.renderSrh = function renderSrh(tab) {
           </div>
           <div class="list-rows">${matchRows}</div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><div class="panel-title">IPL 2026 Final Standings</div><span class="panel-sub">Top 4 Playoff Qualification</span></div>
-          <div class="table-wrap"><table class="tbl">
-            <thead><tr><th>Team</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PTS</th><th class="num">NRR</th></tr></thead>
-            <tbody>${table.map((t, i) => `
-              <tr class="${t.isSrh ? 'hl' : ''} ${i === 3 ? 'cutline' : ''}">
-                <td><span class="mono dim" style="display:inline-block;width:20px;">${t.pos}</span>${esc(t.team)}</td>
-                <td class="num">${t.p}</td><td class="num">${t.w}</td><td class="num">${t.l}</td>
-                <td class="num" style="font-weight:600;">${t.pts}</td>
-                <td class="num ${t.nrr.startsWith('+') ? 'pos-val' : 'neg-val'}">${esc(t.nrr)}</td>
-              </tr>`).join('')}</tbody>
-          </table></div>
-        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'standings') {
+    if (!ov) return `<div class="skel" style="height:280px"></div>`;
+    const table = ov.schedule?.ipl2026Standings || [];
+    if (!table.length) return `<div class="panel"><div class="empty">IPL points table unavailable right now.</div></div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">IPL 2026 Final Standings</div><span class="panel-sub">Top 4 Playoff Qualification</span></div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Team</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PTS</th><th class="num">NRR</th></tr></thead>
+          <tbody>${table.map((t, i) => `
+            <tr class="${t.isSrh ? 'hl' : ''} ${i === 3 ? 'cutline' : ''}">
+              <td><span class="mono dim" style="display:inline-block;width:20px;">${t.pos}</span>${esc(t.team)}</td>
+              <td class="num">${t.p}</td><td class="num">${t.w}</td><td class="num">${t.l}</td>
+              <td class="num" style="font-weight:600;">${t.pts}</td>
+              <td class="num ${t.nrr.startsWith('+') ? 'pos-val' : 'neg-val'}">${esc(t.nrr)}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
       </div>
     `;
   }
@@ -621,7 +634,6 @@ window.renderDynamicSoccer = function renderDynamicSoccer(teamKey, meta, tab) {
 
   if (tab === 'games') {
     if (!ov) return `<div class="skel" style="height:260px"></div>`;
-    const table = ov.standings?.table || [];
     const gm = APP.ui.gamesMode || 'recent';
     const matchRows = gm === 'upcoming'
       ? ((ov.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
@@ -638,32 +650,36 @@ window.renderDynamicSoccer = function renderDynamicSoccer(teamKey, meta, tab) {
         `).join('') || '<div class="empty">No recent matches found.</div>');
 
     return `
-      <div class="stack">
-        <div class="panel">
-          <div class="panel-head">
-            <div><div class="panel-title">Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap for match stats &amp; XI' : esc(leagueName)}</div></div>
-            <div class="seg-bar">
-              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
-              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
-            </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap for match stats &amp; XI' : esc(leagueName)}</div></div>
+          <div class="seg-bar">
+            <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+            <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
           </div>
-          <div class="list-rows">${matchRows}</div>
         </div>
-        ${table.length ? `
-          <div class="panel">
-            <div class="panel-head"><div class="panel-title">${esc(leagueName)} Table</div><span class="panel-sub">Live Standings</span></div>
-            <div class="table-wrap"><table class="tbl">
-              <thead><tr><th>Club</th><th class="num">MP</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GD</th><th class="num">PTS</th></tr></thead>
-              <tbody>${table.map((t, i) => `
-                <tr class="${t.isTeam || t.isManUtd ? 'hl' : ''} ${i === 3 ? 'cutline' : ''}">
-                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.rank}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
-                  <td class="num">${t.mp}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td>
-                  <td class="num ${t.gdNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.gd)}</td>
-                  <td class="num" style="font-weight:600;">${t.pts}</td>
-                </tr>`).join('')}</tbody>
-            </table></div>
-          </div>
-        ` : ''}
+        <div class="list-rows">${matchRows}</div>
+      </div>
+    `;
+  }
+
+  if (tab === 'standings') {
+    if (!ov) return `<div class="skel" style="height:280px"></div>`;
+    const table = ov.standings?.table || [];
+    if (!table.length) return `<div class="panel"><div class="empty">${esc(leagueName)} standings unavailable right now.</div></div>`;
+    return `
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">${esc(leagueName)} Table</div><span class="panel-sub">Live Standings</span></div>
+        <div class="table-wrap"><table class="tbl">
+          <thead><tr><th>Club</th><th class="num">MP</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GD</th><th class="num">PTS</th></tr></thead>
+          <tbody>${table.map((t, i) => `
+            <tr class="${t.isTeam || t.isManUtd ? 'hl' : ''} ${i === 3 ? 'cutline' : ''}">
+              <td><span class="mono dim" style="display:inline-block;width:20px;">${t.rank}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+              <td class="num">${t.mp}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td>
+              <td class="num ${t.gdNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.gd)}</td>
+              <td class="num" style="font-weight:600;">${t.pts}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>
       </div>
     `;
   }

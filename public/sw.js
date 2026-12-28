@@ -1,6 +1,6 @@
 // SportsHub Lightweight PWA Service Worker
 // Network-first for live APIs and HTML; caches static icons & manifest for fast app-like launches.
-const CACHE_NAME = 'sportshub-pwa-v22';
+const CACHE_NAME = 'sportshub-pwa-v23';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/sportshub-icon-192.png',
