@@ -1,7 +1,7 @@
 {
   "name": "SportsHub",
   "short_name": "SportsHub",
-  "description": "Live scores, scorecards, betting markets, stats, highlights, podcasts & news for Pistons, Lions, Man Utd, India Cricket & SRH.",
+  "description": "Customizable live sports hub for NBA, NFL, Premier League, La Liga, Serie A, Bundesliga, MLS & Cricket — zero logins, zero paid API keys.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090a0d",

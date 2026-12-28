@@ -145,6 +145,51 @@ a:hover { color: var(--accent); }
 }
 .wire-stats { font-size: 0.71rem; color: var(--dim); }
 
+/* Multi-League Team Picker Modal */
+.teams-pick-btn { border-color: rgba(56, 189, 248, 0.35); color: var(--accent); background: var(--accent-soft); }
+.teams-pick-btn:hover { border-color: var(--accent); color: var(--text); }
+.picker-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.picker-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 6px;
+  border-radius: 999px; background: var(--surface-subtle); border: 1px solid var(--border-strong);
+  font-size: 0.75rem; font-weight: 500; color: var(--text); cursor: pointer;
+}
+.picker-chip:hover { border-color: var(--red); color: var(--red); }
+.picker-chip img { width: 16px; height: 16px; object-fit: contain; border-radius: 3px; }
+.picker-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.picker-search {
+  width: 100%; background: var(--surface-subtle); border: 1px solid var(--border-strong);
+  border-radius: 8px; padding: 9px 12px; color: var(--text); font-size: 0.85rem; outline: none;
+}
+.picker-search:focus { border-color: var(--accent); }
+.picker-leagues { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.picker-leagues::-webkit-scrollbar { display: none; }
+.picker-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 46vh; overflow-y: auto; padding-right: 2px; }
+.picker-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 10px; border-radius: 9px; background: var(--surface-subtle);
+  border: 1px solid var(--border); cursor: pointer; text-align: left; color: var(--text);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.picker-item:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.picker-item.selected { border-color: var(--accent); background: var(--accent-soft); }
+.picker-item-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.picker-item-name { font-size: 0.8rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker-item-sub { font-size: 0.69rem; color: var(--muted); }
+.picker-check {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.68rem; color: transparent;
+}
+.picker-item.selected .picker-check { background: var(--accent); border-color: var(--accent); color: #05080c; font-weight: 700; }
+.picker-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+@media (max-width: 520px) {
+  .picker-grid { grid-template-columns: 1fr; max-height: 42vh; }
+}
+
 .team-switch {
   display: flex;
   align-items: center;
@@ -835,15 +880,18 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
   /* Two-Row Mobile Header: Row 1 Brand + Actions, Row 2 Full-Width 6-Team Pill Bar */
   .header-row {
     height: auto;
-    padding: 8px 12px 9px;
+    padding: 8px 10px 9px;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 7px;
   }
-  .brand { order: 1; }
-  .header-meta { order: 2; margin-left: auto; gap: 6px; }
-  .live-status { display: none; }
-  .icon-btn { width: 36px; height: 36px; }
-  .quiet-btn { padding: 7px 11px; min-height: 36px; font-size: 0.76rem; }
+  .brand { order: 1; gap: 7px; }
+  .brand-logo { width: 24px; height: 24px; }
+  .brand-name { font-size: 0.92rem; }
+  .header-meta { order: 2; margin-left: auto; gap: 4px; }
+  .live-status, .hide-xs { display: none; }
+  .icon-btn { width: 32px; height: 32px; }
+  .quiet-btn { padding: 6px 8px; min-height: 32px; font-size: 0.72rem; }
+  .picker-grid { grid-template-columns: 1fr; max-height: 44vh; }
 
   .team-switch {
     order: 3;
@@ -851,7 +899,7 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
     width: 100%;
     padding: 3px;
     gap: 2px;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
   .ts-btn {
     flex: 1 0 auto;

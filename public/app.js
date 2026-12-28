@@ -1,8 +1,35 @@
 // SportsHub — Minimalist Multi-Team Sports Hub Core (All Teams Hub + Pistons + Lions + Shared Charts/Modals/Audio)
 
+const DEFAULT_TEAMS = ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'];
+const CURATED_SET = new Set(DEFAULT_TEAMS);
+const MY_TEAMS_KEY = 'sportshub_my_teams_v1';
+const CATALOG_LS_KEY = 'sportshub_catalog_v1';
+
+function loadSavedTeams() {
+  try {
+    const qp = new URLSearchParams(location.search).get('teams');
+    if (qp) {
+      const fromUrl = qp.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12);
+      if (fromUrl.length) {
+        localStorage.setItem(MY_TEAMS_KEY, JSON.stringify(fromUrl));
+        return fromUrl;
+      }
+    }
+    const raw = localStorage.getItem(MY_TEAMS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(0, 12);
+    }
+  } catch { /* ignore */ }
+  return [...DEFAULT_TEAMS];
+}
+
 const APP = {
-  team: 'hub', // hub | pistons | lions | manutd | india | srh
+  team: 'hub', // hub | any curated or catalog team key
   tab: 'overview', // overview | games | markets | stats | media | buzz | cap
+  myTeams: loadSavedTeams(),
+  catalog: null,
+  catalogByKey: {},
   pistonsAccent: localStorage.getItem('pc_accent') || 'pistons-teal',
   lionsAccent: localStorage.getItem('lc_accent') || 'lions-honolulu',
   cache: {},
@@ -20,10 +47,13 @@ const APP = {
     mediaMode: 'videos', // videos | podcasts
     videoCat: 'all',
     videoPlayer: '',
-    buzzMode: 'news', // news | reddit | rumors
+    buzzMode: 'news', // news | wire | reddit | rumors
     redditCat: 'all',
     search: '',
     calcSelected: new Set(),
+    pickerLeague: 'all',
+    pickerQuery: '',
+    pickerDraft: null,
     indiaFormat: 'ALL',
     indiaXi: new Set(['Shubman Gill', 'Yashasvi Jaiswal', 'Rishabh Pant', 'Suryakumar Yadav', 'Hardik Pandya', 'Ravindra Jadeja', 'Axar Patel', 'Jasprit Bumrah', 'Mohammed Siraj', 'Kuldeep Yadav', 'Arshdeep Singh']),
     srhXii: new Set(['Abhishek Sharma', 'Ishan Kishan', 'Rachin Ravindra', 'Heinrich Klaasen', 'Nitish Kumar Reddy', 'Shimron Hetmyer', 'Aniket Verma', 'Pat Cummins (c)', 'Bailapudi Yeswanth', 'T. Natarajan', 'Khaleel Ahmed', 'Harsh Dubey'])
@@ -33,15 +63,86 @@ const APP = {
 };
 
 const TEAM_META = {
-  hub: { name: 'SportsHub', logo: '/sportshub-icon-192.png', statsLabel: 'Stats', capLabel: 'Cap' },
-  pistons: { name: 'Pistons', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
-  warriors: { name: 'Warriors', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/gs.png', statsLabel: 'Stats', capLabel: 'Cap' },
-  lions: { name: 'Lions', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png', statsLabel: 'Stats', capLabel: 'Cap' },
-  niners: { name: '49ers', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png', statsLabel: 'Stats', capLabel: 'Cap' },
-  manutd: { name: 'Man Utd', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/360.png', statsLabel: 'Squad', capLabel: 'Wages' },
-  india: { name: 'India', logo: 'https://a.espncdn.com/i/teamlogos/cricket/500/6.png', statsLabel: 'Squad', capLabel: 'Contracts' },
-  srh: { name: 'Sunrisers', logo: '/srh-logo.svg', statsLabel: 'Squad', capLabel: 'Purse' }
+  hub: { name: 'SportsHub', shortName: 'SportsHub', logo: '/sportshub-icon-192.png', statsLabel: 'Stats', capLabel: 'Cap', isCurated: true },
+  pistons: { name: 'Pistons', shortName: 'Pistons', sport: 'nba', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/det.png', statsLabel: 'Stats', capLabel: 'Cap', isCurated: true },
+  warriors: { name: 'Warriors', shortName: 'Warriors', sport: 'nba', logo: 'https://a.espncdn.com/i/teamlogos/nba/500/gs.png', statsLabel: 'Stats', capLabel: 'Cap', isCurated: true },
+  lions: { name: 'Lions', shortName: 'Lions', sport: 'nfl', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/det.png', statsLabel: 'Stats', capLabel: 'Cap', isCurated: true },
+  niners: { name: '49ers', shortName: '49ers', sport: 'nfl', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/sf.png', statsLabel: 'Stats', capLabel: 'Cap', isCurated: true },
+  manutd: { name: 'Man Utd', shortName: 'Man Utd', sport: 'soccer', league: 'eng.1', leagueName: 'Premier League', logo: 'https://a.espncdn.com/i/teamlogos/soccer/500/360.png', statsLabel: 'Squad', capLabel: 'Wages', isCurated: true },
+  india: { name: 'India', shortName: 'India', sport: 'cricket', league: 'cricket-intl', leagueName: 'Intl Cricket', logo: 'https://a.espncdn.com/i/teamlogos/cricket/500/6.png', statsLabel: 'Squad', capLabel: 'Contracts', isCurated: true },
+  srh: { name: 'Sunrisers', shortName: 'SRH', sport: 'cricket', league: 'ipl', leagueName: 'TATA IPL', logo: '/srh-logo.svg', statsLabel: 'Squad', capLabel: 'Purse', isCurated: true }
 };
+
+function getTeamMeta(key) {
+  if (TEAM_META[key]) return TEAM_META[key];
+  const c = APP.catalogByKey[key];
+  if (c) {
+    return {
+      ...c,
+      name: c.shortName || c.name,
+      fullName: c.name,
+      statsLabel: c.sport === 'soccer' || c.sport === 'cricket' ? 'Squad' : 'Stats',
+      capLabel: 'Cap',
+      isCurated: Boolean(c.isCurated)
+    };
+  }
+  const hubTeam = APP.cache[getHubCacheKey()]?.teams?.[key];
+  if (hubTeam) {
+    return {
+      key,
+      name: hubTeam.shortName || hubTeam.name || key,
+      shortName: hubTeam.shortName || key,
+      fullName: hubTeam.name || key,
+      sport: hubTeam.sport?.toLowerCase() === 'nba' ? 'nba' : hubTeam.sport?.toLowerCase() === 'nfl' ? 'nfl' : (key.startsWith('crk-') || key.startsWith('ipl-') ? 'cricket' : 'soccer'),
+      logo: hubTeam.logo || '',
+      statsLabel: 'Stats',
+      capLabel: 'Cap',
+      isCurated: false
+    };
+  }
+  return { key, name: key, shortName: key, logo: '', statsLabel: 'Stats', capLabel: 'Cap', isCurated: false };
+}
+
+function isCustomLineup() {
+  return APP.myTeams.length !== DEFAULT_TEAMS.length || APP.myTeams.some((k, i) => k !== DEFAULT_TEAMS[i]);
+}
+
+function getHubCacheKey() {
+  return isCustomLineup() ? `hub_${APP.myTeams.join('_')}` : 'hub';
+}
+
+function hydrateCatalogCache() {
+  try {
+    const raw = localStorage.getItem(CATALOG_LS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.teams) && (Date.now() - (parsed.ts || 0)) < 12 * 3600 * 1000) {
+      APP.catalog = parsed;
+      APP.catalogByKey = {};
+      for (const t of parsed.teams) APP.catalogByKey[t.key] = t;
+    }
+  } catch { /* ignore */ }
+}
+
+let catalogLoadPromise = null;
+async function ensureCatalog() {
+  if (APP.catalog && APP.catalog.teams?.length > 20) return APP.catalog;
+  if (catalogLoadPromise) return catalogLoadPromise;
+  catalogLoadPromise = fetch('/api/catalog')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data && Array.isArray(data.teams)) {
+        APP.catalog = data;
+        APP.catalogByKey = {};
+        for (const t of data.teams) APP.catalogByKey[t.key] = t;
+        try { localStorage.setItem(CATALOG_LS_KEY, JSON.stringify({ ...data, ts: Date.now() })); } catch { /* ignore */ }
+      }
+      return APP.catalog;
+    })
+    .catch(() => APP.catalog)
+    .finally(() => { catalogLoadPromise = null; });
+  return catalogLoadPromise;
+}
 
 // ---------- Utilities ----------
 function esc(s) {
@@ -84,75 +185,73 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   const s = raw.toLowerCase();
   const comp = String(competition || '').toLowerCase();
   const cleanMatchId = String(matchId || '').replace(/[^0-9]/g, '');
+  const meta = getTeamMeta(teamKey);
+  const sport = meta?.sport || '';
 
-  // Cricket (India & SRH): open directly in the Cricbuzz app (Willow by Cricbuzz in USA) to the exact match
-  if (s.includes('cricbuzz') || s.includes('willow') || teamKey === 'india' || teamKey === 'srh') {
+  // Cricket: open directly in Cricbuzz app to the exact match
+  if (s.includes('cricbuzz') || s.includes('willow') || sport === 'cricket' || teamKey === 'india' || teamKey === 'srh') {
     const webUrl = cleanMatchId
       ? `https://www.cricbuzz.com/live-cricket-scores/${cleanMatchId}`
       : 'https://www.cricbuzz.com/cricket-match/live-scores';
     return { label: 'Cricbuzz', url: toAndroidIntent(webUrl, 'com.cricbuzz.android'), isApp: IS_ANDROID };
   }
 
-  // Regional NBC Sports Bay Area / NBCSBA (Warriors): open NBA App (League Pass) unless national NBC/Peacock
-  if ((s.includes('nbcsba') || s.includes('bay area')) && teamKey === 'warriors') {
-    const webUrl = 'https://www.nba.com/games';
-    return { label: 'NBA App', url: toAndroidIntent(webUrl, 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
+  // Regional NBA RSNs (NBCSBA, FanDuel, Spectrum, MSG, YES, etc.) -> NBA App
+  if ((s.includes('nbcsba') || s.includes('bay area') || s.includes('spectrum') || s.includes('msg') || s.includes('yes')) && sport === 'nba') {
+    return { label: 'NBA App', url: toAndroidIntent('https://www.nba.com/games', 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
   }
 
-  // Peacock / NBC: always use /watch/sports (signed-in player) + Peacock Android app package, never /sports/premier-league signup page
   if (s.includes('peacock') || s.includes('nbc')) {
     const webUrl = 'https://www.peacocktv.com/watch/sports';
     return { label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock', url: toAndroidIntent(webUrl, 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
   }
+  if (s.includes('apple tv') || comp.includes('mls')) {
+    return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
+  }
   if (s.includes('usa net') || s === 'usa' || /\busa\b/.test(s)) {
-    const webUrl = 'https://www.usanetwork.com/live';
-    return { label: 'USA Network', url: webUrl, isApp: false };
+    return { label: 'USA Network', url: 'https://www.usanetwork.com/live', isApp: false };
   }
   if (s.includes('prime') || s.includes('amazon')) {
-    const webUrl = 'https://www.amazon.com/gp/video/sports';
-    return { label: 'Prime Video', url: toAndroidIntent(webUrl, 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
+    return { label: 'Prime Video', url: toAndroidIntent('https://www.amazon.com/gp/video/sports', 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
   }
   if (s.includes('netflix')) {
     return { label: 'Netflix', url: toAndroidIntent('https://www.netflix.com/', 'com.netflix.mediaclient'), isApp: IS_ANDROID };
   }
   if (s.includes('paramount') || /\bcbs\b/.test(s)) {
-    const webUrl = 'https://www.paramountplus.com/live-tv/stream/';
-    return { label: s.includes('cbs') ? 'CBS / Paramount+' : 'Paramount+', url: toAndroidIntent(webUrl, 'com.cbs.app'), isApp: IS_ANDROID };
+    return { label: s.includes('cbs') ? 'CBS / Paramount+' : 'Paramount+', url: toAndroidIntent('https://www.paramountplus.com/live-tv/stream/', 'com.cbs.app'), isApp: IS_ANDROID };
   }
   if (s.includes('espn') || /\babc\b/.test(s)) {
-    const webUrl = 'https://www.espn.com/watch/';
     const lbl = s.includes('espn+') || s.includes('espn plus') ? 'ESPN+' : (s.includes('abc') ? 'ABC / ESPN' : 'ESPN');
-    return { label: lbl, url: toAndroidIntent(webUrl, 'com.espn.score_center'), isApp: IS_ANDROID };
+    return { label: lbl, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID };
   }
   if (s.includes('fox') || s.includes('fs1')) {
-    const webUrl = 'https://www.foxsports.com/live';
-    return { label: s.includes('fs1') ? 'FS1' : 'FOX Sports', url: toAndroidIntent(webUrl, 'com.foxsports.android'), isApp: IS_ANDROID };
+    return { label: s.includes('fs1') ? 'FS1' : 'FOX Sports', url: toAndroidIntent('https://www.foxsports.com/live', 'com.foxsports.android'), isApp: IS_ANDROID };
   }
   if (s.includes('nfl net') || s.includes('nfl+')) {
-    const webUrl = 'https://www.nfl.com/plus/games';
-    return { label: 'NFL App', url: toAndroidIntent(webUrl, 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
+    return { label: 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
   }
   if (s.includes('tnt') || s.includes('tbs') || s.includes('trutv') || /\bmax\b/.test(s)) {
     return { label: 'Max / TNT', url: 'https://play.max.com/sports', isApp: false };
   }
-  // NBA App (League Pass, NBA TV, regional Pistons/Warriors games): open NBA app directly to /games
-  if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || teamKey === 'pistons' || teamKey === 'warriors') {
-    const webUrl = 'https://www.nba.com/games';
+  if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || sport === 'nba') {
     const lbl = s.includes('nba tv') || s.includes('nbatv') ? 'NBA TV' : 'NBA App';
-    return { label: lbl, url: toAndroidIntent(webUrl, 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
+    return { label: lbl, url: toAndroidIntent('https://www.nba.com/games', 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
   }
 
-  // Smart USA competition-based fallbacks when broadcaster is not listed yet
-  if (teamKey === 'manutd') {
-    if (comp.includes('champions') || comp.includes('europa') || comp.includes('ucl')) {
+  // Smart USA competition-based fallbacks for Soccer & NFL
+  if (sport === 'soccer' || teamKey === 'manutd') {
+    if (comp.includes('champions') || comp.includes('europa') || comp.includes('ucl') || comp.includes('serie a') || meta?.league === 'ita.1') {
       return { label: 'Paramount+', url: toAndroidIntent('https://www.paramountplus.com/live-tv/stream/', 'com.cbs.app'), isApp: IS_ANDROID };
     }
-    if (comp.includes('fa cup') || comp.includes('carabao') || comp.includes('efl')) {
+    if (comp.includes('la liga') || comp.includes('laliga') || comp.includes('copa del rey') || comp.includes('bundesliga') || comp.includes('fa cup') || comp.includes('carabao') || meta?.league === 'esp.1' || meta?.league === 'ger.1') {
       return { label: 'ESPN+', url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID };
+    }
+    if (comp.includes('ligue 1') || meta?.league === 'fra.1') {
+      return { label: 'beIN Sports', url: 'https://www.beinsports.com/en-us', isApp: false };
     }
     return { label: 'Peacock', url: toAndroidIntent('https://www.peacocktv.com/watch/sports', 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
   }
-  if (teamKey === 'lions' || teamKey === 'niners') {
+  if (sport === 'nfl' || teamKey === 'lions' || teamKey === 'niners') {
     return { label: raw || 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
   }
   return raw ? { label: raw, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID } : null;
@@ -231,31 +330,67 @@ function startCountdowns() {
 }
 
 // ---------- Theme & Header ----------
+function renderTeamSwitchPills() {
+  const nav = document.getElementById('teamSwitch');
+  if (!nav) return;
+  const pills = [`<button class="ts-btn ${APP.team === 'hub' ? 'active' : ''}" data-team="hub">All</button>`];
+  for (const k of APP.myTeams) {
+    const m = getTeamMeta(k);
+    pills.push(`<button class="ts-btn ${APP.team === k ? 'active' : ''}" data-team="${esc(k)}">${esc(m.shortName || m.name || k)}</button>`);
+  }
+  nav.innerHTML = pills.join('');
+}
+
+function hexToSoftRgba(hex, alpha = 0.14) {
+  const c = String(hex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(c)) return 'rgba(56, 189, 248, 0.14)';
+  return `rgba(${parseInt(c.slice(0, 2), 16)}, ${parseInt(c.slice(2, 4), 16)}, ${parseInt(c.slice(4, 6), 16)}, ${alpha})`;
+}
+
 function syncHeader() {
-  const m = TEAM_META[APP.team];
-  document.getElementById('brandName').textContent = m.name;
+  renderTeamSwitchPills();
+  const m = getTeamMeta(APP.team);
+  document.getElementById('brandName').textContent = m.name || 'SportsHub';
   const logo = document.getElementById('brandLogo');
   if (m.logo) { logo.src = m.logo; logo.classList.remove('hidden'); }
   else logo.classList.add('hidden');
 
-  document.getElementById('tabLabelStats').textContent = m.statsLabel;
-  document.getElementById('tabLabelCap').textContent = m.capLabel;
-  document.getElementById('subnav').classList.toggle('hidden', APP.team === 'hub');
+  const isCurated = CURATED_SET.has(APP.team);
+  const statsBtn = document.getElementById('tabLabelStats');
+  const capBtn = document.getElementById('tabLabelCap');
+  statsBtn.textContent = m.statsLabel || 'Stats';
+  statsBtn.classList.toggle('hidden', !isCurated && m.sport === 'cricket');
+  capBtn.textContent = m.capLabel || 'Cap';
+  capBtn.classList.toggle('hidden', !isCurated);
 
-  document.querySelectorAll('#teamSwitch .ts-btn').forEach((b) => b.classList.toggle('active', b.dataset.team === APP.team));
+  document.getElementById('subnav').classList.toggle('hidden', APP.team === 'hub');
   document.querySelectorAll('#subnav .sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === APP.tab));
 
+  const rootStyle = document.documentElement.style;
   const accentBtn = document.getElementById('accentToggle');
   if (APP.team === 'pistons') {
+    rootStyle.removeProperty('--accent');
+    rootStyle.removeProperty('--accent-soft');
     document.documentElement.setAttribute('data-theme', APP.pistonsAccent);
     accentBtn.textContent = APP.pistonsAccent === 'pistons-teal' ? "Teal '96" : 'Royal';
     accentBtn.classList.remove('hidden');
   } else if (APP.team === 'lions') {
+    rootStyle.removeProperty('--accent');
+    rootStyle.removeProperty('--accent-soft');
     document.documentElement.setAttribute('data-theme', APP.lionsAccent);
     accentBtn.textContent = APP.lionsAccent === 'lions-honolulu' ? 'Honolulu' : 'Monochrome';
     accentBtn.classList.remove('hidden');
-  } else {
+  } else if (isCurated || APP.team === 'hub') {
+    rootStyle.removeProperty('--accent');
+    rootStyle.removeProperty('--accent-soft');
     document.documentElement.setAttribute('data-theme', APP.team);
+    accentBtn.classList.add('hidden');
+  } else {
+    document.documentElement.setAttribute('data-theme', 'hub');
+    if (m.accent) {
+      rootStyle.setProperty('--accent', m.accent);
+      rootStyle.setProperty('--accent-soft', hexToSoftRgba(m.accent, 0.14));
+    }
     accentBtn.classList.add('hidden');
   }
 }
@@ -620,10 +755,10 @@ function renderSharedMarkets(mData, teamLabel, emptyLabel) {
 
 // ---------- VIEW 1: ALL TEAMS HUB ----------
 function renderHub() {
-  const hd = APP.cache.hub;
-  if (!hd) return `<div class="stack"><div class="hub-grid">${'<div class="skel"></div>'.repeat(7)}</div><div class="grid-2"><div class="skel" style="height:240px"></div><div class="skel" style="height:240px"></div></div></div>`;
+  const hd = APP.cache[getHubCacheKey()];
+  const keys = APP.myTeams;
+  if (!hd) return `<div class="stack"><div class="hub-grid">${'<div class="skel"></div>'.repeat(Math.min(8, keys.length || 5))}</div><div class="grid-2"><div class="skel" style="height:240px"></div><div class="skel" style="height:240px"></div></div></div>`;
 
-  const keys = ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'];
   const cards = keys.map((k) => {
     const t = hd.teams?.[k];
     if (!t) return '';
@@ -635,10 +770,13 @@ function renderHub() {
     const timeHtml = live
       ? `<div class="hub-card-time mono">${esc(live.statusDetail || '')}</div>`
       : (next?.date ? `<div class="hub-card-time mono" data-tipoff="${esc(next.date)}"></div>` : '');
+    const logoHtml = t.logo
+      ? crestHtml(t.logo, 'sm')
+      : `<span class="opp-emblem" style="width:28px;height:28px;font-size:0.7rem;">${esc((t.shortName || k).slice(0, 3).toUpperCase())}</span>`;
     return `
-      <div class="hub-card" onclick="goTeam('${k}')">
+      <div class="hub-card" onclick="goTeam('${esc(k)}')">
         <div class="hub-card-top">
-          ${crestHtml(t.logo, 'sm')}
+          ${logoHtml}
           <div>
             <div class="hub-card-name">${esc(t.shortName || t.name)}</div>
             <div class="hub-card-rec">${esc(t.record || t.sport)}</div>
@@ -660,7 +798,7 @@ function renderHub() {
     ? (recentList.slice(0, 14).map((ev) => {
         const tagCls = ev.isLive ? 'tag-live' : (ev.outcome === 'W' ? 'tag-win' : ev.outcome === 'L' ? 'tag-loss' : '');
         const clickFn = ev.boxSport && ev.gameId
-          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
+          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}'${ev.leagueSlug ? `,'${esc(ev.leagueSlug)}'` : ''})`
           : `goTeam('${esc(ev.teamKey)}')`;
         const dateLbl = ev.date ? new Date(ev.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
         const scoreParts = ev.boxSport === 'cricket' && String(ev.scoreText || '').includes(' · ')
@@ -687,7 +825,7 @@ function renderHub() {
       }).join('') || '<div class="empty">No recent results loaded yet.</div>')
     : ((hd.calendar || []).slice(0, 14).map((ev) => {
         const clickFn = ev.boxSport && ev.gameId
-          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}')`
+          ? `openBox('${esc(ev.gameId)}','${esc(ev.boxSport)}'${ev.leagueSlug ? `,'${esc(ev.leagueSlug)}'` : ''})`
           : (ev.teamKey === 'pistons' || ev.teamKey === 'warriors') && ev.gameId ? `openBox('${esc(ev.gameId)}','nba')`
           : (ev.teamKey === 'lions' || ev.teamKey === 'niners') && ev.gameId ? `openBox('${esc(ev.gameId)}','nfl')`
           : `goTeam('${esc(ev.teamKey)}')`;
@@ -706,7 +844,10 @@ function renderHub() {
       }).join('') || '<div class="empty">No upcoming games.</div>');
 
   const f = APP.ui.hubNewsFilter;
-  const news = (hd.news || []).filter((a) => f === 'all' || a.teamKey === f);
+  const newsFilterValid = f === 'all' || keys.includes(f);
+  const activeFilter = newsFilterValid ? f : 'all';
+  const news = (hd.news || []).filter((a) => activeFilter === 'all' || a.teamKey === activeFilter);
+  const filterPills = [['all', 'All'], ...keys.map((k) => [k, hd.teams?.[k]?.shortName || getTeamMeta(k).shortName || k])];
 
   return `
     <div class="stack">
@@ -728,8 +869,8 @@ function renderHub() {
           <div class="panel-head">
             <div class="panel-title">Headlines</div>
             <div class="seg-bar">
-              ${[['all', 'All'], ['pistons', 'Pistons'], ['warriors', 'Warriors'], ['lions', 'Lions'], ['niners', '49ers'], ['manutd', 'Man Utd'], ['india', 'India'], ['srh', 'SRH']].map(([k, l]) =>
-                `<button class="seg-btn ${f === k ? 'active' : ''}" onclick="setHubNews('${k}')">${l}</button>`
+              ${filterPills.map(([k, l]) =>
+                `<button class="seg-btn ${activeFilter === k ? 'active' : ''}" onclick="setHubNews('${esc(k)}')">${esc(l)}</button>`
               ).join('')}
             </div>
           </div>
@@ -749,14 +890,30 @@ function renderHub() {
   `;
 }
 
-// ---------- VIEW 2: NBA TEAMS (DETROIT PISTONS & GOLDEN STATE WARRIORS) ----------
+// ---------- VIEW 2: NBA TEAMS (PISTONS, WARRIORS, OR ANY NBA CATALOG TEAM) ----------
 const NBA_TEAM_UI = {
   pistons: { fullName: 'Detroit Pistons', shortName: 'Pistons', city: 'Detroit', radio: '97.1 FM', subreddit: 'r/DetroitPistons', confLabel: 'East', defaultConf: 'east', calcPrefix: 'p_' },
   warriors: { fullName: 'Golden State Warriors', shortName: 'Warriors', city: 'San Francisco', radio: '95.7 The Game', subreddit: 'r/warriors', confLabel: 'West', defaultConf: 'west', calcPrefix: 'w_' }
 };
 
+function getNbaCfg(teamKey) {
+  if (NBA_TEAM_UI[teamKey]) return NBA_TEAM_UI[teamKey];
+  const m = getTeamMeta(teamKey);
+  const conf = m.conference === 'west' ? 'west' : 'east';
+  return {
+    fullName: m.fullName || m.name || teamKey,
+    shortName: m.shortName || m.name || teamKey,
+    city: 'Home',
+    radio: `${m.shortName || 'Team'} Radio`,
+    subreddit: m.subreddit ? `r/${m.subreddit}` : 'r/nba',
+    confLabel: conf === 'west' ? 'West' : 'East',
+    defaultConf: conf,
+    calcPrefix: `${teamKey}_`
+  };
+}
+
 function renderNbaTeam(teamKey, tab) {
-  const cfg = NBA_TEAM_UI[teamKey] || NBA_TEAM_UI.pistons;
+  const cfg = getNbaCfg(teamKey);
   if (tab === 'overview') {
     const ov = APP.cache[`${teamKey}_overview`];
     if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
@@ -778,9 +935,9 @@ function renderNbaTeam(teamKey, tab) {
             <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, teamKey, 'NBA')}<span>· ${esc(cfg.radio)}</span></span><span>${esc(live.venue)}</span></div>
           ` : next ? `
             <div class="hero-match">
-              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(team.name || cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
               <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
-              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? `Visiting ${esc(cfg.city)}` : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
             </div>
             <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, teamKey, 'NBA')}<span>· Radio: ${esc(cfg.radio)}</span></span><span>${esc(next.venue)}</span></div>
           ` : ''}
@@ -808,7 +965,8 @@ function renderNbaTeam(teamKey, tab) {
   }
 
   if (tab === 'games') {
-    const s = APP.cache[`${teamKey}_games`], st = APP.cache[`${teamKey}_standings`];
+    const s = APP.cache[`${teamKey}_games`] || APP.cache[`${teamKey}_overview`];
+    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
     if (!s) return `<div class="skel" style="height:260px"></div>`;
     const activeConf = (APP.ui.conf === 'east' || APP.ui.conf === 'west') ? APP.ui.conf : cfg.defaultConf;
     const conf = activeConf === 'west' ? st?.west : st?.east;
@@ -961,14 +1119,30 @@ function renderNbaTeam(teamKey, tab) {
   return '';
 }
 
-// ---------- VIEW 3: NFL TEAMS (DETROIT LIONS & SAN FRANCISCO 49ERS) ----------
+// ---------- VIEW 3: NFL TEAMS (LIONS, 49ERS, OR ANY NFL CATALOG TEAM) ----------
 const NFL_TEAM_UI = {
-  lions: { fullName: 'Detroit Lions', shortName: 'Lions', city: 'Detroit', radio: '97.1 FM', subreddit: 'r/detroitlions', confLabel: 'NFC', calcPrefix: 'l_' },
-  niners: { fullName: 'San Francisco 49ers', shortName: '49ers', city: 'Santa Clara', radio: 'KNBR 680', subreddit: 'r/49ers', confLabel: 'NFC', calcPrefix: 'n_' }
+  lions: { fullName: 'Detroit Lions', shortName: 'Lions', city: 'Detroit', radio: '97.1 FM', subreddit: 'r/detroitlions', confLabel: 'NFC', defaultConf: 'nfc', calcPrefix: 'l_' },
+  niners: { fullName: 'San Francisco 49ers', shortName: '49ers', city: 'Santa Clara', radio: 'KNBR 680', subreddit: 'r/49ers', confLabel: 'NFC', defaultConf: 'nfc', calcPrefix: 'n_' }
 };
 
+function getNflCfg(teamKey) {
+  if (NFL_TEAM_UI[teamKey]) return NFL_TEAM_UI[teamKey];
+  const m = getTeamMeta(teamKey);
+  const conf = m.conference === 'afc' ? 'afc' : 'nfc';
+  return {
+    fullName: m.fullName || m.name || teamKey,
+    shortName: m.shortName || m.name || teamKey,
+    city: 'Home',
+    radio: `${m.shortName || 'Team'} Radio`,
+    subreddit: m.subreddit ? `r/${m.subreddit}` : 'r/nfl',
+    confLabel: conf === 'afc' ? 'AFC' : 'NFC',
+    defaultConf: conf,
+    calcPrefix: `${teamKey}_`
+  };
+}
+
 function renderNflTeam(teamKey, tab) {
-  const cfg = NFL_TEAM_UI[teamKey] || NFL_TEAM_UI.lions;
+  const cfg = getNflCfg(teamKey);
   if (tab === 'overview') {
     const ov = APP.cache[`${teamKey}_overview`];
     if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
@@ -990,9 +1164,9 @@ function renderNflTeam(teamKey, tab) {
             <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(live.broadcasts, teamKey, 'NFL')}<span>· ${esc(cfg.radio)}</span></span><span>${esc(live.situation?.downDistanceText || live.venue)}</span></div>
           ` : next ? `
             <div class="hero-match">
-              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">${esc(team.name || cfg.fullName)}</div><div class="muted">${esc(team.record)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
               <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
-              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? `Visiting ${esc(cfg.city)}` : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
             </div>
             <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${watchPillHtml(next.broadcasts, teamKey, 'NFL')}<span>· Radio: ${esc(cfg.radio)}</span></span><span>${esc(next.venue)}</span></div>
           ` : ''}
@@ -1020,9 +1194,11 @@ function renderNflTeam(teamKey, tab) {
   }
 
   if (tab === 'games') {
-    const s = APP.cache[`${teamKey}_games`], st = APP.cache[`${teamKey}_standings`];
+    const s = APP.cache[`${teamKey}_games`] || APP.cache[`${teamKey}_overview`];
+    const st = APP.cache[`${teamKey}_standings`] || APP.cache[`${teamKey}_overview`]?.standings;
     if (!s) return `<div class="skel" style="height:260px"></div>`;
-    const conf = APP.ui.conf === 'afc' ? st?.afc : st?.nfc;
+    const activeConf = (APP.ui.conf === 'nfc' || APP.ui.conf === 'afc') ? APP.ui.conf : cfg.defaultConf;
+    const conf = activeConf === 'afc' ? st?.afc : st?.nfc;
     const gm = APP.ui.gamesMode || 'recent';
     const gameRows = gm === 'upcoming'
       ? ((s.schedule?.upcomingGames || []).map((g) => `
@@ -1055,8 +1231,8 @@ function renderNflTeam(teamKey, tab) {
             <div class="panel-head">
               <div class="panel-title">NFL Playoff Picture</div>
               <div class="seg-bar">
-                <button class="seg-btn ${APP.ui.conf !== 'afc' ? 'active' : ''}" onclick="setConf('nfc')">NFC</button>
-                <button class="seg-btn ${APP.ui.conf === 'afc' ? 'active' : ''}" onclick="setConf('afc')">AFC</button>
+                <button class="seg-btn ${activeConf !== 'afc' ? 'active' : ''}" onclick="setConf('nfc')">NFC</button>
+                <button class="seg-btn ${activeConf === 'afc' ? 'active' : ''}" onclick="setConf('afc')">AFC</button>
               </div>
             </div>
             <div class="table-wrap"><table class="tbl">
@@ -1463,7 +1639,8 @@ function isUsefulClientPayload(key, data) {
     return ((data.pistonsEpisodes?.length || 0) + (data.teamEpisodes?.length || 0) + (data.nationalMentions?.length || 0)) > 0;
   }
   if (key.endsWith('_socials')) return Array.isArray(data.reddit) && data.reddit.length > 0;
-  if (key === 'hub') return Array.isArray(data.news) && data.news.length > 0;
+  if (key === 'hub') return Boolean(data.teams && Object.keys(data.teams).length > 0) && Array.isArray(data.news) && data.news.length > 0;
+  if (key.startsWith('hub_')) return Boolean(data.teams && Object.keys(data.teams).length > 0);
   return true;
 }
 
@@ -1536,9 +1713,21 @@ function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = 
 }
 
 function getPairsFor(team, tab) {
+  if (team === 'hub') {
+    const hubKey = getHubCacheKey();
+    const hubUrl = isCustomLineup() ? `/api/hub?teams=${encodeURIComponent(APP.myTeams.join(','))}` : '/api/hub';
+    return [[hubKey, hubUrl]];
+  }
   const map = ROUTE_MAP[team];
-  if (!map) return [];
-  return map[team === 'hub' ? 'overview' : tab] || [];
+  if (map) return map[tab] || [];
+  // Dynamic catalog team routes (/api/team/:key/*)
+  const enc = encodeURIComponent(team);
+  if (tab === 'overview' || tab === 'games') return [[`${team}_overview`, `/api/team/${enc}/overview`]];
+  if (tab === 'markets') return [[`${team}_markets`, `/api/team/${enc}/markets`]];
+  if (tab === 'stats') return [[`${team}_roster`, `/api/team/${enc}/roster`]];
+  if (tab === 'media') return [[`${team}_videos`, `/api/team/${enc}/videos`], [`${team}_podcasts`, `/api/team/${enc}/podcasts`]];
+  if (tab === 'buzz') return [[`${team}_news`, `/api/team/${enc}/news`], [`${team}_socials`, `/api/team/${enc}/socials`]];
+  return [[`${team}_overview`, `/api/team/${enc}/overview`]];
 }
 
 function prefetchRoute(team, tab = 'overview') {
@@ -1554,8 +1743,8 @@ function scheduleIdlePrefetch() {
   idleWarmTimer = setTimeout(() => {
     if (document.visibilityState !== 'visible') return;
     if (APP.team === 'hub') {
-      // Gently warm team overviews one at a time without bursting the server
-      ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'india', 'srh'].forEach((t, idx) => {
+      // Gently warm user's active teams one at a time without bursting the server
+      APP.myTeams.slice(0, 7).forEach((t, idx) => {
         setTimeout(() => prefetchRoute(t, 'overview'), idx * 900);
       });
     } else {
@@ -1580,13 +1769,19 @@ function renderCurrent() {
   else if (APP.team === 'manutd' && window.renderManUtd) root.innerHTML = window.renderManUtd(APP.tab);
   else if (APP.team === 'india' && window.renderIndia) root.innerHTML = window.renderIndia(APP.tab);
   else if (APP.team === 'srh' && window.renderSrh) root.innerHTML = window.renderSrh(APP.tab);
+  else {
+    const meta = getTeamMeta(APP.team);
+    if (meta.sport === 'nba') root.innerHTML = renderNbaTeam(APP.team, APP.tab);
+    else if (meta.sport === 'nfl') root.innerHTML = renderNflTeam(APP.team, APP.tab);
+    else if (meta.sport === 'cricket' && window.renderDynamicCricket) root.innerHTML = window.renderDynamicCricket(APP.team, meta, APP.tab);
+    else if (window.renderDynamicSoccer) root.innerHTML = window.renderDynamicSoccer(APP.team, meta, APP.tab);
+  }
   startCountdowns();
 }
 
 async function fetchForCurrent(force = false) {
   const t = APP.team, tab = APP.tab;
   const pairs = getPairsFor(t, tab);
-  // Fire every endpoint independently so each panel paints the millisecond its data arrives!
   const tasks = pairs.map(([key, url]) =>
     loadEndpoint(key, url, { force, silent: false, expectedTeam: t, expectedTab: tab })
   );
@@ -1597,7 +1792,11 @@ async function fetchForCurrent(force = false) {
 function goTeam(team) {
   APP.team = team;
   APP.tab = 'overview';
-  APP.ui.conf = team === 'warriors' ? 'west' : (team === 'pistons' ? 'east' : 'nfc');
+  const meta = getTeamMeta(team);
+  if (team === 'warriors' || (meta.sport === 'nba' && meta.conference === 'west')) APP.ui.conf = 'west';
+  else if (team === 'pistons' || meta.sport === 'nba') APP.ui.conf = 'east';
+  else if (meta.sport === 'nfl' && meta.conference === 'afc') APP.ui.conf = 'afc';
+  else APP.ui.conf = 'nfc';
   APP.ui.marketGameId = null;
   APP.ui.videoCat = 'all';
   APP.ui.videoPlayer = '';
@@ -1640,11 +1839,142 @@ window.setSearch = (q) => { APP.ui.search = q; renderCurrent(); };
 window.toggleCalc = (k) => { APP.ui.calcSelected.has(k) ? APP.ui.calcSelected.delete(k) : APP.ui.calcSelected.add(k); renderCurrent(); };
 window.clearCalc = () => { APP.ui.calcSelected.clear(); renderCurrent(); };
 
+// ---------- MY TEAMS PICKER MODAL (10 LEAGUES, 200+ TEAMS) ----------
+function renderTeamsModal() {
+  const body = document.getElementById('teamsModalBody');
+  if (!body) return;
+  if (!APP.catalog || !APP.catalog.teams?.length) {
+    body.innerHTML = `<div class="skel-msg">Loading 200+ teams across NBA, NFL, Premier League, La Liga, Serie A, Bundesliga, Ligue 1, MLS &amp; Cricket…</div>`;
+    return;
+  }
+  const draft = APP.ui.pickerDraft || [...APP.myTeams];
+  const draftSet = new Set(draft);
+  const lgFilter = APP.ui.pickerLeague || 'all';
+  const q = (APP.ui.pickerQuery || '').trim().toLowerCase();
+
+  const chipsHtml = draft.map((k) => {
+    const m = getTeamMeta(k);
+    return `<button class="picker-chip" onclick="togglePickTeam('${esc(k)}')" title="Remove ${esc(m.shortName || m.name)}">${m.logo ? `<img src="${esc(m.logo)}" alt=""/>` : ''}<span>${esc(m.shortName || m.name)}</span><span class="dim">×</span></button>`;
+  }).join('') || `<span class="dim" style="font-size:0.78rem;">Select at least 1 team below</span>`;
+
+  const leagues = [{ id: 'all', name: 'All' }, ...(APP.catalog.leagues || [])];
+  const leaguePills = leagues.map((l) =>
+    `<button class="seg-btn ${lgFilter === l.id ? 'active' : ''}" onclick="setPickerLeague('${esc(l.id)}')">${esc(l.name)}</button>`
+  ).join('');
+
+  const filtered = (APP.catalog.teams || []).filter((t) => {
+    if (lgFilter !== 'all' && t.league !== lgFilter) return false;
+    if (!q) return true;
+    return `${t.name} ${t.shortName} ${t.abbr} ${t.leagueName}`.toLowerCase().includes(q);
+  });
+
+  const gridHtml = filtered.slice(0, 80).map((t) => {
+    const sel = draftSet.has(t.key);
+    const logo = t.logo
+      ? crestHtml(t.logo, 'xs')
+      : `<span class="opp-emblem" style="width:20px;height:20px;font-size:0.62rem;">${esc(t.abbr)}</span>`;
+    return `
+      <button class="picker-item ${sel ? 'selected' : ''}" onclick="togglePickTeam('${esc(t.key)}')">
+        <div class="picker-item-left">
+          ${logo}
+          <div style="min-width:0;">
+            <div class="picker-item-name">${esc(t.name)}</div>
+            <div class="picker-item-sub">${esc(t.leagueName)}${t.isCurated ? ' · Full Cap &amp; Beat' : ''}</div>
+          </div>
+        </div>
+        <span class="picker-check">✓</span>
+      </button>
+    `;
+  }).join('') || `<div class="empty" style="grid-column:1/-1;">No teams match "${esc(APP.ui.pickerQuery)}".</div>`;
+
+  const shareUrl = `${location.origin}/?teams=${encodeURIComponent(draft.join(','))}`;
+
+  body.innerHTML = `
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+        <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;">Your Teams (${draft.length} / 12 max)</div>
+        <button class="quiet-btn" onclick="resetMyTeams()">Reset Defaults</button>
+      </div>
+      <div class="picker-chips">${chipsHtml}</div>
+
+      <div class="picker-controls">
+        <input class="picker-search" id="pickerSearchInput" type="search" placeholder="Search Real Madrid, Lakers, Chiefs, Arsenal, RCB, Barcelona…" value="${esc(APP.ui.pickerQuery)}" oninput="setPickerQuery(this.value)" />
+        <div class="picker-leagues">${leaguePills}</div>
+      </div>
+
+      <div class="picker-grid">${gridHtml}</div>
+
+      <div class="picker-foot">
+        <button class="quiet-btn" id="copyLineupBtn" onclick="copyWidgetText('${esc(shareUrl)}','copyLineupBtn')" ${draft.length ? '' : 'disabled'}>Copy Shareable Link</button>
+        <div style="display:flex;gap:8px;">
+          <button class="quiet-btn" data-close="teamsModal" onclick="document.getElementById('teamsModal').classList.add('hidden')">Cancel</button>
+          <button class="seg-btn active" onclick="applyMyTeams()" ${draft.length ? '' : 'disabled'}>Save ${draft.length} Team${draft.length === 1 ? '' : 's'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function openTeamsModal() {
+  APP.ui.pickerDraft = [...APP.myTeams];
+  APP.ui.pickerQuery = '';
+  document.getElementById('teamsModal').classList.remove('hidden');
+  renderTeamsModal();
+  await ensureCatalog();
+  renderTeamsModal();
+}
+
+window.togglePickTeam = (key) => {
+  const draft = APP.ui.pickerDraft || [...APP.myTeams];
+  const idx = draft.indexOf(key);
+  if (idx >= 0) draft.splice(idx, 1);
+  else if (draft.length < 12) draft.push(key);
+  APP.ui.pickerDraft = draft;
+  renderTeamsModal();
+};
+window.setPickerLeague = (lg) => { APP.ui.pickerLeague = lg; renderTeamsModal(); };
+window.setPickerQuery = (q) => {
+  APP.ui.pickerQuery = q;
+  const active = document.activeElement?.id === 'pickerSearchInput';
+  const pos = document.activeElement?.selectionStart || q.length;
+  renderTeamsModal();
+  if (active) {
+    const inp = document.getElementById('pickerSearchInput');
+    if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+  }
+};
+window.resetMyTeams = () => {
+  APP.ui.pickerDraft = [...DEFAULT_TEAMS];
+  renderTeamsModal();
+};
+window.applyMyTeams = () => {
+  const next = (APP.ui.pickerDraft || []).slice(0, 12);
+  if (!next.length) return;
+  APP.myTeams = next;
+  try { localStorage.setItem(MY_TEAMS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  document.getElementById('teamsModal').classList.add('hidden');
+  if (APP.team !== 'hub' && !APP.myTeams.includes(APP.team)) {
+    APP.team = 'hub';
+    APP.tab = 'overview';
+  }
+  APP.ui.hubNewsFilter = 'all';
+  // Keep URL clean or synced if user arrived via ?teams=
+  if (new URLSearchParams(location.search).has('teams')) {
+    const u = new URL(location.href);
+    if (isCustomLineup()) u.searchParams.set('teams', APP.myTeams.join(','));
+    else u.searchParams.delete('teams');
+    history.replaceState({}, '', u.toString());
+  }
+  renderCurrent();
+  fetchForCurrent(false);
+};
+
 // ---------- 2x2 ANDROID WIDGET STUDIO ----------
 const WIDGET_CFG = { mode: 'cards', liveOnly: false, transparent: false };
 
 function buildWidgetUrl() {
   const q = new URLSearchParams();
+  if (isCustomLineup()) q.set('teams', APP.myTeams.join(','));
   if (WIDGET_CFG.mode === 'list') q.set('mode', 'list');
   if (WIDGET_CFG.liveOnly) q.set('liveOnly', '1');
   if (WIDGET_CFG.transparent) q.set('bg', 'transparent');
@@ -1666,7 +1996,9 @@ function renderWidgetStudio() {
   const body = document.getElementById('widgetModalBody');
   if (!body) return;
   const wUrl = buildWidgetUrl();
-  const apiUrl = `${location.origin}/api/widget`;
+  const apiUrl = isCustomLineup()
+    ? `${location.origin}/api/widget?teams=${encodeURIComponent(APP.myTeams.join(','))}`
+    : `${location.origin}/api/widget`;
   body.innerHTML = `
     <div class="widget-studio">
       <div class="widget-preview-stage">
@@ -1683,7 +2015,7 @@ function renderWidgetStudio() {
           <div class="seg-bar">
             <button class="seg-btn ${WIDGET_CFG.mode === 'cards' ? 'active' : ''}" onclick="setWidgetOpt('mode','cards')">Swipe Cards</button>
             <button class="seg-btn ${WIDGET_CFG.mode === 'list' ? 'active' : ''}" onclick="setWidgetOpt('mode','list')">Compact List</button>
-            <button class="seg-btn ${!WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',false)">All 7 Teams</button>
+            <button class="seg-btn ${!WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',false)">All ${APP.myTeams.length} Teams</button>
             <button class="seg-btn ${WIDGET_CFG.liveOnly ? 'active' : ''}" onclick="setWidgetOpt('liveOnly',true)">Live Only</button>
             <button class="seg-btn ${WIDGET_CFG.transparent ? 'active' : ''}" onclick="setWidgetOpt('transparent',!WIDGET_CFG.transparent)">Transparent</button>
           </div>
@@ -1726,19 +2058,50 @@ function openWidgetStudio() {
 window.setWidgetOpt = (k, v) => { WIDGET_CFG[k] = v; renderWidgetStudio(); };
 window.copyWidgetText = copyWidgetText;
 
+// ---------- PWA SERVICE WORKER & INSTALL PROMPT ----------
+let deferredInstallPrompt = null;
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('installAppBtn')?.classList.remove('hidden');
+});
+
 // Bootstrap
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  hydrateCatalogCache();
   hydrateClientCache();
 
-  // Support deep links from the 2x2 home screen widget (e.g., /?team=pistons)
+  // If user has custom non-curated teams, ensure catalog metadata is loaded for names/logos/accents
+  if (APP.myTeams.some((k) => !CURATED_SET.has(k)) && !APP.catalog) {
+    await ensureCatalog();
+  }
+
+  // Support deep links from the 2x2 home screen widget or shared links (e.g., /?team=esp1-86)
   const urlTeam = new URLSearchParams(location.search).get('team');
-  if (urlTeam && TEAM_META[urlTeam]) {
-    APP.team = urlTeam;
-    APP.tab = 'overview';
+  if (urlTeam) {
+    if (!CURATED_SET.has(urlTeam) && !APP.catalog) await ensureCatalog();
+    if (TEAM_META[urlTeam] || APP.catalogByKey[urlTeam]) {
+      APP.team = urlTeam;
+      APP.tab = 'overview';
+    }
   }
 
   document.getElementById('brandHome').addEventListener('click', () => goTeam('hub'));
+  document.getElementById('myTeamsBtn')?.addEventListener('click', openTeamsModal);
   document.getElementById('widgetModalBtn')?.addEventListener('click', openWidgetStudio);
+  document.getElementById('installAppBtn')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    document.getElementById('installAppBtn')?.classList.add('hidden');
+  });
+
   const teamSwitchEl = document.getElementById('teamSwitch');
   teamSwitchEl.addEventListener('click', (e) => {
     const b = e.target.closest('.ts-btn');
@@ -1801,12 +2164,15 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('boxModal').classList.add('hidden');
       document.getElementById('videoModal').classList.add('hidden');
       document.getElementById('widgetModal').classList.add('hidden');
+      document.getElementById('teamsModal').classList.add('hidden');
       document.getElementById('videoModalBody').innerHTML = '';
     }
   });
 
   renderCurrent();
   fetchForCurrent(false);
+  // Warm catalog in background after first paint so "+ My Teams" opens instantaneously
+  setTimeout(() => ensureCatalog(), 1500);
   setInterval(updateSyncText, 15000);
   setInterval(() => {
     if (document.visibilityState === 'visible' && (APP.team === 'hub' || APP.tab === 'overview' || APP.tab === 'games' || APP.tab === 'markets')) {

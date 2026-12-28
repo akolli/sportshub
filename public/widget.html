@@ -215,7 +215,7 @@
     const params = new URLSearchParams(location.search);
     let mode = params.get('mode') === 'list' ? 'list' : 'cards';
     const liveOnly = params.get('liveOnly') === '1' || params.get('liveOnly') === 'true';
-    const teamParam = params.get('team') || '';
+    const teamParam = params.get('teams') || params.get('team') || '';
     if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
 
     const LS_KEY = 'sportshub_widget_v1';

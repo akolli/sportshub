@@ -560,3 +560,256 @@ window.renderSrh = function renderSrh(tab) {
 window.setIndiaFmt = (f) => { APP.ui.indiaFormat = f; renderCurrent(); };
 window.toggleIndiaXi = (n) => { APP.ui.indiaXi.has(n) ? APP.ui.indiaXi.delete(n) : APP.ui.indiaXi.add(n); renderCurrent(); };
 window.toggleSrhXii = (n) => { APP.ui.srhXii.has(n) ? APP.ui.srhXii.delete(n) : APP.ui.srhXii.add(n); renderCurrent(); };
+
+// ================= GENERIC SOCCER TEAM RENDERER (EPL, LA LIGA, SERIE A, BUNDESLIGA, LIGUE 1, MLS) =================
+window.renderDynamicSoccer = function renderDynamicSoccer(teamKey, meta, tab) {
+  const ov = APP.cache[`${teamKey}_overview`];
+  const leagueName = meta?.leagueName || ov?.team?.leagueName || 'League';
+  const shortName = meta?.shortName || meta?.name || ov?.team?.shortName || 'Club';
+  const subLabel = meta?.subreddit ? `r/${meta.subreddit}` : 'r/soccer';
+
+  if (tab === 'overview') {
+    if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
+    const team = ov.team || {}, next = ov.schedule?.nextGame, last = ov.schedule?.lastGame, live = ov.schedule?.liveGame, st = ov.standings?.teamStanding;
+    return `
+      <div class="stack">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>${live ? `<span class="tag tag-live">LIVE</span> <span class="muted">${esc(live.statusDetail)}</span>` : `<span class="tag tag-accent">${esc(next?.competition || leagueName)}</span> <span class="muted">${esc(fmtDate(next?.date))}</span>`}</div>
+            ${live ? `<button class="quiet-btn" onclick="openBox('${esc(live.id)}','soccer','${esc(live.leagueSlug)}')">Match Stats</button>` : (last ? `<button class="quiet-btn" onclick="openBox('${esc(last.id)}','soccer','${esc(last.leagueSlug)}')">Last: ${esc(last.resultText)} ${last.isHome ? 'vs' : '@'} ${esc(last.opponent.shortName)} →</button>` : '')}
+          </div>
+          ${live ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(team.logo || meta?.logo, 'lg')}<div class="hero-team-name">${esc(shortName)}</div></div>
+              <div class="hero-score">${esc(live.utdScore)} — ${esc(live.oppScore)}</div>
+              <div class="hero-team right"><div class="hero-team-name">${esc(live.opponent?.shortName || '')}</div>${crestHtml(live.opponent?.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>${esc(live.competition)}</span>${watchPillHtml(live.broadcasts, teamKey, live.competition)}</span><span>${esc(live.venue)}</span></div>
+          ` : next ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(team.logo || meta?.logo, 'lg')}<div><div class="hero-team-name">${esc(shortName)}</div><div class="muted">${st ? `${st.w}-${st.d}-${st.l}` : esc(team.record || leagueName)} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
+              <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent.name)}</div><div class="muted">${next.isHome ? 'Visiting' : 'Host'}</div></div>${crestHtml(next.opponent.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot">
+              <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>${esc(next.competition)}</span>${watchPillHtml(next.broadcasts, teamKey, next.competition)}</span>
+              <span>${esc(next.venue)}</span>
+            </div>
+          ` : '<div class="empty">No upcoming fixtures loaded.</div>'}
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric"><div class="metric-label">${esc(leagueName)} Pos</div><div class="metric-val accent">${st ? `#${st.rank}` : '—'}</div><div class="metric-sub">${st ? `${st.pts} pts (${st.mp} played)` : ''}</div></div>
+          <div class="metric"><div class="metric-label">Record</div><div class="metric-val">${st ? `${st.w}-${st.d}-${st.l}` : '—'}</div><div class="metric-sub">W-D-L in ${esc(leagueName)}</div></div>
+          <div class="metric"><div class="metric-label">Goal Diff</div><div class="metric-val ${(st?.gdNum ?? 0) >= 0 ? 'pos-val' : 'neg-val'}">${esc(st?.gd || '—')}</div><div class="metric-sub">GF ${st?.gf ?? '—'} · GA ${st?.ga ?? '—'}</div></div>
+          <div class="metric"><div class="metric-label">Recent Form</div><div class="metric-val">${esc(ov.schedule?.form5 || '—')}</div><div class="metric-sub">Last 5 all comps</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Latest Headlines</div><button class="quiet-btn" onclick="goTab('buzz')">All News &amp; ${esc(subLabel)} →</button></div>
+          <div class="list-rows">
+            ${(ov.topNews || []).slice(0, 6).map((a) => `
+              <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+                <div class="row-main"><span class="row-title">${esc(a.title)}</span><div class="row-sub"><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div></div>
+              </a>
+            `).join('') || '<div class="empty">No headlines loaded yet.</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'games') {
+    if (!ov) return `<div class="skel" style="height:260px"></div>`;
+    const table = ov.standings?.table || [];
+    const gm = APP.ui.gamesMode || 'recent';
+    const matchRows = gm === 'upcoming'
+      ? ((ov.schedule?.upcomingGames || []).slice(0, 12).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','soccer','${esc(g.leagueSlug)}')">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">${crestHtml(g.opponent.logo, 'xs')}<div class="row-main"><div class="row-title">${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</div><div class="row-sub"><span class="tag">${esc(g.competition)}</span><span>${esc(fmtDate(g.date))}</span></div></div></div>
+            ${watchPillHtml(g.broadcasts, teamKey, g.competition)}
+          </div>
+        `).join('') || '<div class="empty">No upcoming fixtures scheduled right now.</div>')
+      : ((ov.schedule?.recentGames || []).slice(0, 12).map((g) => `
+          <div class="row-item clickable" onclick="openBox('${esc(g.id)}','soccer','${esc(g.leagueSlug)}')">
+            <div style="display:flex;align-items:center;gap:10px;"><span class="tag ${g.outcome === 'W' ? 'tag-win' : g.outcome === 'L' ? 'tag-loss' : ''}">${esc(g.outcome)}</span>${crestHtml(g.opponent.logo, 'xs')}<div><div class="row-title">${g.isHome ? 'vs' : '@'} ${esc(g.opponent.shortName)}</div><div class="row-sub">${esc(g.competition)}</div></div></div>
+            <div class="mono" style="font-weight:600;">${esc(g.utdScore)}–${esc(g.oppScore)}</div>
+          </div>
+        `).join('') || '<div class="empty">No recent matches found.</div>');
+
+    return `
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap for match stats &amp; XI' : esc(leagueName)}</div></div>
+            <div class="seg-bar">
+              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
+            </div>
+          </div>
+          <div class="list-rows">${matchRows}</div>
+        </div>
+        ${table.length ? `
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">${esc(leagueName)} Table</div><span class="panel-sub">Live Standings</span></div>
+            <div class="table-wrap"><table class="tbl">
+              <thead><tr><th>Club</th><th class="num">MP</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">GD</th><th class="num">PTS</th></tr></thead>
+              <tbody>${table.map((t, i) => `
+                <tr class="${t.isTeam || t.isManUtd ? 'hl' : ''} ${i === 3 ? 'cutline' : ''}">
+                  <td><span class="mono dim" style="display:inline-block;width:20px;">${t.rank}</span>${crestHtml(t.logo, 'xs', 'margin-right:7px;')}${esc(t.name)}</td>
+                  <td class="num">${t.mp}</td><td class="num">${t.w}</td><td class="num">${t.d}</td><td class="num">${t.l}</td>
+                  <td class="num ${t.gdNum >= 0 ? 'pos-val' : 'neg-val'}">${esc(t.gd)}</td>
+                  <td class="num" style="font-weight:600;">${t.pts}</td>
+                </tr>`).join('')}</tbody>
+            </table></div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  if (tab === 'markets') return renderSharedMarkets(APP.cache[`${teamKey}_markets`], shortName, `No active ${shortName} markets right now.`);
+
+  if (tab === 'stats') {
+    const r = APP.cache[`${teamKey}_roster`];
+    if (!r) return `<div class="skel" style="height:260px"></div>`;
+    return `
+      <div class="stack">
+        ${(r.injuryUpdates || []).length ? `
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">Team News &amp; Injury Watch</div></div>
+            <div class="list-rows">${r.injuryUpdates.slice(0, 5).map((u) => `<a class="row-item clickable" href="${esc(u.link)}" target="_blank" rel="noopener"><div class="row-main"><span class="row-title">${esc(u.title)}</span><div class="row-sub"><span>${esc(u.source)}</span><span>·</span><span>${esc(fmtRel(u.pubDate))}</span></div></div></a>`).join('')}</div>
+          </div>
+        ` : ''}
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Squad &amp; Output</div><span class="panel-sub">Appearances, Goals, Assists, Shots &amp; G+A/90</span></div>
+          <div class="table-wrap"><table class="tbl">
+            <thead><tr><th>Player</th><th>Pos</th><th class="num">APP</th><th class="num">G</th><th class="num">A</th><th class="num">G+A</th><th class="num">SH</th><th class="num">ACC%</th><th class="num">G+A/90</th></tr></thead>
+            <tbody>${(r.players || []).map((p) => `
+              <tr>
+                <td><div style="display:flex;align-items:center;gap:8px;"><img class="avatar-xs" src="${esc(p.headshot)}" alt="" loading="lazy"/><span>${esc(p.name)}</span></div></td>
+                <td class="dim">${esc(p.position)}</td>
+                <td class="num">${p.stats.apps}</td><td class="num accent">${p.stats.goals}</td><td class="num">${p.stats.assists}</td>
+                <td class="num pos-val">${p.stats.ga}</td><td class="num">${p.stats.shots}</td><td class="num">${p.stats.shotAcc ? `${p.stats.shotAcc}%` : '—'}</td><td class="num">${p.stats.ga90 || '—'}</td>
+              </tr>`).join('')}</tbody>
+          </table></div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'media') return renderSharedMedia(APP.cache[`${teamKey}_videos`], APP.cache[`${teamKey}_podcasts`], teamKey);
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache[`${teamKey}_news`], APP.cache[`${teamKey}_socials`], subLabel);
+  return '';
+};
+
+// ================= GENERIC CRICKET TEAM RENDERER (INTL CRICKET & IPL) =================
+window.renderDynamicCricket = function renderDynamicCricket(teamKey, meta, tab) {
+  const ov = APP.cache[`${teamKey}_overview`];
+  const shortName = meta?.shortName || meta?.name || 'Cricket';
+  const fullName = meta?.name || shortName;
+  const subLabel = meta?.subreddit ? `r/${meta.subreddit}` : 'r/Cricket';
+
+  if (tab === 'overview') {
+    if (!ov) return `<div class="stack"><div class="skel" style="height:170px"></div><div class="skel"></div></div>`;
+    const sched = ov.schedule || {}, live = sched.liveMatches?.[0], next = sched.nextMatch, last = sched.lastMatch;
+    return `
+      <div class="stack">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>${live ? `<span class="tag tag-live">LIVE · ${esc(live.format || 'CRICKET')}</span>` : `<span class="tag tag-accent">${esc(next?.format || meta?.leagueName || 'Cricket')}</span>`}</div>
+            <button class="quiet-btn" onclick="goTab('games')">All Matches →</button>
+          </div>
+          ${live ? `
+            <div style="margin:12px 0;">
+              <div class="hero-team-name" style="font-size:1.2rem;">${esc(live.matchLabel)}</div>
+              ${live.scoreLine ? `<div class="mono accent" style="font-size:1.15rem;font-weight:700;margin-top:8px;">${esc(live.scoreLine)}</div>` : ''}
+              <div class="muted" style="margin-top:6px;font-size:0.84rem;">${esc(live.status || live.venue || '')}</div>
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                ${live.matchId ? `<button class="seg-btn active" onclick="openBox('${esc(live.matchId)}','cricket')">Open Live Scorecard →</button>` : ''}
+                ${watchPillHtml(live.broadcast || 'Cricbuzz', teamKey, live.series, live.matchId)}
+              </div>
+            </div>
+          ` : next ? `
+            <div class="hero-match">
+              <div class="hero-team">${meta?.logo ? crestHtml(meta.logo, 'lg') : cricketOppEmblem(shortName)}<div><div class="hero-team-name">${esc(fullName)}</div><div class="muted">${esc(next.matchLabel)}</div></div></div>
+              <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>
+              <div class="hero-team right"><div><div class="hero-team-name">${esc(next.opponent)}</div><div class="muted">${esc(next.venue || '')}</div></div>${cricketOppEmblem(next.opponent)}</div>
+            </div>
+            <div class="hero-foot"><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>Watch:</span>${watchPillHtml(next.broadcast || 'Cricbuzz', teamKey, next.series, next.matchId)}</span><span>${esc(fmtDate(next.date))}</span></div>
+          ` : `<div class="empty">No upcoming ${esc(shortName)} fixtures posted yet. Check Recent matches below.</div>`}
+        </div>
+
+        ${last ? `
+          <div class="panel" style="padding:14px 16px;">
+            <div class="panel-head" style="margin-bottom:8px;">
+              <div class="panel-title">Last Match Scoreboard</div>
+              <button class="quiet-btn" onclick="goTab('games')">Recent &amp; Schedule →</button>
+            </div>
+            <div class="list-rows">${renderCricketScoreRow(last)}</div>
+          </div>
+        ` : ''}
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Latest ${esc(shortName)} Headlines</div><button class="quiet-btn" onclick="goTab('buzz')">All News &amp; ${esc(subLabel)} →</button></div>
+          <div class="list-rows">
+            ${(ov.topNews || []).slice(0, 6).map((a) => `
+              <a class="row-item clickable" href="${esc(a.link)}" target="_blank" rel="noopener">
+                <div class="row-main"><span class="row-title">${esc(a.title)}</span><div class="row-sub"><span>${esc(a.source)}</span><span>·</span><span>${esc(fmtRel(a.pubDate))}</span></div></div>
+              </a>
+            `).join('') || '<div class="empty">No headlines loaded yet.</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'games') {
+    if (!ov) return `<div class="skel" style="height:260px"></div>`;
+    const sched = ov.schedule || {};
+    const liveList = sched.liveMatches || [];
+    const gm = APP.ui.gamesMode || 'recent';
+    const rows = gm === 'recent'
+      ? ((sched.recentGames || []).map((g) => renderCricketScoreRow(g)).join('') || `<div class="empty">No recent ${esc(shortName)} matches found.</div>`)
+      : ((sched.upcomingGames || []).map((g) => `
+          <div class="row-item">
+            <div class="row-main">
+              <div class="row-title">${esc(g.matchLabel)}</div>
+              <div class="row-sub"><span class="tag tag-accent">${esc(g.format || 'Cricket')}</span><span>${esc(g.series || '')}${g.venue ? ` · ${esc(g.venue)}` : ''}</span></div>
+              <div style="margin-top:6px;">${watchPillHtml(g.broadcast || 'Cricbuzz', teamKey, g.series, g.matchId)}</div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div class="mono accent" style="font-size:0.78rem;" data-tipoff="${esc(g.date)}"></div>
+              <div class="dim" style="font-size:0.7rem;">${esc(fmtShort(g.date))}</div>
+            </div>
+          </div>
+        `).join('') || '<div class="empty">No upcoming fixtures scheduled yet.</div>');
+
+    return `
+      <div class="stack">
+        ${liveList.length ? `
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">${esc(shortName)} Live Now</div><span class="tag tag-live">LIVE</span></div>
+            <div class="list-rows">${liveList.map((g) => renderCricketScoreRow(g, { showDate: false })).join('')}</div>
+          </div>
+        ` : ''}
+        <div class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title">${esc(shortName)} Matches</div><div class="panel-sub">${gm === 'recent' ? 'Tap any match for full batting &amp; bowling scorecard' : 'Upcoming schedule'}</div></div>
+            <div class="seg-bar">
+              <button class="seg-btn ${gm === 'recent' ? 'active' : ''}" onclick="setGamesMode('recent')">Recent</button>
+              <button class="seg-btn ${gm === 'upcoming' ? 'active' : ''}" onclick="setGamesMode('upcoming')">Upcoming</button>
+            </div>
+          </div>
+          <div class="list-rows">${rows}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (tab === 'markets') return renderSharedMarkets(APP.cache[`${teamKey}_markets`], fullName, `No active ${shortName} markets on Polymarket right now.`);
+  if (tab === 'media') return renderSharedMedia(APP.cache[`${teamKey}_videos`], APP.cache[`${teamKey}_podcasts`], teamKey);
+  if (tab === 'buzz') return renderSharedBuzz(APP.cache[`${teamKey}_news`], APP.cache[`${teamKey}_socials`], subLabel);
+  return '';
+};
+
