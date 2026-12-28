@@ -491,11 +491,32 @@ function renderSharedMedia(vidsData, podsData, teamKey) {
 
   if (mode === 'videos') {
     if (!vidsData) return `<div class="panel">${toggleBar}<div class="skel-msg">Loading latest highlights…</div></div>`;
+    const vidSortMs = (v) => {
+      const lbl = String(v.publishedLabel || '').toLowerCase().trim();
+      if (lbl) {
+        if (lbl.includes('just now') || lbl === 'live' || lbl.startsWith('live ')) return Date.now();
+        const m = lbl.match(/(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mos?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\b/);
+        if (m) {
+          const n = Number(m[1]), u = m[2];
+          let mult = 3600000;
+          if (u === 's' || u.startsWith('sec')) mult = 1000;
+          else if (u === 'mo' || u.startsWith('mo')) mult = 30 * 86400000;
+          else if (u === 'm' || u.startsWith('min')) mult = 60000;
+          else if (u === 'h' || u.startsWith('hr') || u.startsWith('hour')) mult = 3600000;
+          else if (u === 'd' || u.startsWith('day')) mult = 86400000;
+          else if (u === 'w' || u.startsWith('wk') || u.startsWith('week')) mult = 7 * 86400000;
+          else if (u === 'y' || u.startsWith('yr') || u.startsWith('year')) mult = 365 * 86400000;
+          return Date.now() - n * mult;
+        }
+      }
+      const ts = new Date(v.publishedAt || 0).getTime();
+      return Number.isFinite(ts) ? ts : 0;
+    };
     const list = (vidsData.videos || []).filter((v) => {
       if (APP.ui.videoCat !== 'all' && v.category !== APP.ui.videoCat) return false;
       if (APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
       return true;
-    });
+    }).sort((a, b) => vidSortMs(b) - vidSortMs(a));
     return `
       <div class="panel">
         ${toggleBar}
