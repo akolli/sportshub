@@ -48,6 +48,7 @@ const APP = {
     mediaMode: 'videos', // videos | podcasts
     videoCat: 'all',
     videoPlayer: '',
+    hubVideoTeam: 'all',
     buzzMode: 'news', // news | wire | reddit | rumors
     redditCat: 'all',
     search: '',
@@ -356,22 +357,34 @@ function syncHeader() {
   if (m.logo) { logo.src = m.logo; logo.classList.remove('hidden'); }
   else logo.classList.add('hidden');
 
+  const isHub = APP.team === 'hub';
   const isCurated = CURATED_SET.has(APP.team);
   const standingsBtn = document.getElementById('tabLabelStandings');
   const statsBtn = document.getElementById('tabLabelStats');
   const capBtn = document.getElementById('tabLabelCap');
-  if (standingsBtn) {
-    const hasTable = m.sport !== 'cricket' || APP.team === 'srh';
-    standingsBtn.textContent = (m.sport === 'soccer' || APP.team === 'srh') ? 'Table' : 'Standings';
-    standingsBtn.classList.toggle('hidden', !hasTable);
-  }
-  statsBtn.textContent = m.statsLabel || 'Stats';
-  statsBtn.classList.toggle('hidden', !isCurated && m.sport === 'cricket');
-  capBtn.textContent = m.capLabel || 'Cap';
-  capBtn.classList.toggle('hidden', !isCurated);
 
-  document.getElementById('subnav').classList.toggle('hidden', APP.team === 'hub');
-  document.querySelectorAll('#subnav .sub-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === APP.tab));
+  document.getElementById('subnav').classList.remove('hidden');
+  document.querySelectorAll('#subnav .sub-tab').forEach((b) => {
+    const t = b.dataset.tab;
+    b.classList.toggle('active', t === APP.tab);
+    if (isHub) {
+      b.classList.toggle('hidden', t !== 'overview' && t !== 'media');
+    } else {
+      b.classList.remove('hidden');
+    }
+  });
+
+  if (!isHub) {
+    if (standingsBtn) {
+      const hasTable = m.sport !== 'cricket' || APP.team === 'srh';
+      standingsBtn.textContent = (m.sport === 'soccer' || APP.team === 'srh') ? 'Table' : 'Standings';
+      standingsBtn.classList.toggle('hidden', !hasTable);
+    }
+    statsBtn.textContent = m.statsLabel || 'Stats';
+    statsBtn.classList.toggle('hidden', !isCurated && m.sport === 'cricket');
+    capBtn.textContent = m.capLabel || 'Cap';
+    capBtn.classList.toggle('hidden', !isCurated);
+  }
 
   const rootStyle = document.documentElement.style;
   const accentBtn = document.getElementById('accentToggle');
@@ -485,91 +498,205 @@ function renderSpark(points) {
 }
 
 // ---------- SHARED MEDIA (VIDEOS + PODCASTS) & BUZZ (NEWS + REDDIT + RUMORS) RENDERERS ----------
-function renderSharedMedia(vidsData, podsData, teamKey) {
+function isOfficialChannelClient(ch) {
+  const c = String(ch || '').toLowerCase();
+  return /\b(nba|nfl|espn|nbc sports|fox sports|cbs sports|prime video|tnt|premier league|laliga|serie a|bundesliga|mls|bcci|ipl|icc|star sports|sky sports|tnt sports|house of highlights|bleacher report|detroit pistons|golden state warriors|detroit lions|san francisco 49ers|manchester united|real madrid|fc barcelona|arsenal|liverpool|chelsea|manchester city)\b/.test(c);
+}
+
+function vidSortMs(v) {
+  const lbl = String(v?.publishedLabel || '').toLowerCase().trim();
+  if (lbl) {
+    if (lbl.includes('just now') || lbl === 'live' || lbl.startsWith('live ')) return Date.now();
+    const m = lbl.match(/(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mos?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\b/);
+    if (m) {
+      const n = Number(m[1]), u = m[2];
+      let mult = 3600000;
+      if (u === 's' || u.startsWith('sec')) mult = 1000;
+      else if (u === 'mo' || u.startsWith('mo')) mult = 30 * 86400000;
+      else if (u === 'm' || u.startsWith('min')) mult = 60000;
+      else if (u === 'h' || u.startsWith('hr') || u.startsWith('hour')) mult = 3600000;
+      else if (u === 'd' || u.startsWith('day')) mult = 86400000;
+      else if (u === 'w' || u.startsWith('wk') || u.startsWith('week')) mult = 7 * 86400000;
+      else if (u === 'y' || u.startsWith('yr') || u.startsWith('year')) mult = 365 * 86400000;
+      return Date.now() - n * mult;
+    }
+  }
+  const ts = new Date(v?.publishedAt || 0).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+function dedupeAndSortVideos(videos) {
+  const sorted = [...(videos || [])].map((v) => ({
+    ...v,
+    _ms: vidSortMs(v),
+    _official: v.isOfficial || isOfficialChannelClient(v.channel)
+  })).sort((a, b) => {
+    const diff = b._ms - a._ms;
+    if (Math.abs(diff) < 3 * 3600 * 1000 && a._official !== b._official) return a._official ? -1 : 1;
+    return diff;
+  });
+
+  // Collapse near-duplicate "Full Game Highlights" re-uploads of the exact same game/day, keeping official channel first
+  const seenGameKeys = new Set();
+  const out = [];
+  for (const v of sorted) {
+    const lower = String(v.title || '').toLowerCase();
+    const isFullHl = v.category === 'match' && (lower.includes('full game highlights') || lower.includes('game highlights'));
+    if (isFullHl) {
+      const core = lower
+        .replace(/full game highlights|game highlights|highlights|nba season|nfl|week \d+|202\d/g, ' ')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !['the', 'and', 'for', 'with', 'from', 'live'].includes(w))
+        .sort()
+        .slice(0, 5)
+        .join('_');
+      const dayBucket = Math.round(v._ms / (24 * 3600 * 1000));
+      const gKey = `${v.teamKey || ''}_${dayBucket}_${core}`;
+      if (core.length >= 6 && seenGameKeys.has(gKey)) continue;
+      if (core.length >= 6) seenGameKeys.add(gKey);
+    }
+    out.push(v);
+  }
+  return out;
+}
+
+function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
+  const isHub = Boolean(opts.isHub);
+  const podCachePrefix = opts.podCachePrefix || teamKey;
   const mode = APP.ui.mediaMode;
-  const toggleBar = `
-    <div class="panel-head">
+  const players = (!isHub && vidsData?.playerFilters) ? vidsData.playerFilters.slice(0, 10) : [];
+
+  const playerSelectHtml = (mode === 'videos' && players.length) ? `
+    <select class="vid-select" aria-label="Filter by player" onchange="setVideoPlayer(this.value)">
+      <option value="" ${APP.ui.videoPlayer === '' ? 'selected' : ''}>All Players</option>
+      ${players.map((pl) => `<option value="${esc(pl)}" ${APP.ui.videoPlayer === pl ? 'selected' : ''}>${esc(pl)}</option>`).join('')}
+    </select>
+  ` : '';
+
+  const toolbar = `
+    <div class="vid-toolbar">
       <div class="seg-bar">
         <button class="seg-btn ${mode === 'videos' ? 'active' : ''}" onclick="setMediaMode('videos')">Highlights</button>
         <button class="seg-btn ${mode === 'podcasts' ? 'active' : ''}" onclick="setMediaMode('podcasts')">Podcasts</button>
       </div>
+      ${playerSelectHtml}
     </div>
   `;
 
+  const hubTeamFilter = (isHub && (APP.ui.hubVideoTeam === 'all' || APP.myTeams.includes(APP.ui.hubVideoTeam)))
+    ? APP.ui.hubVideoTeam
+    : 'all';
+  const hubTeamStrip = isHub ? `
+    <div class="vid-filter-row">
+      <button class="seg-btn ${hubTeamFilter === 'all' ? 'active' : ''}" onclick="setHubVideoTeam('all')">All Teams</button>
+      ${APP.myTeams.map((k) => {
+        const m = getTeamMeta(k);
+        return `<button class="seg-btn ${hubTeamFilter === k ? 'active' : ''}" onclick="setHubVideoTeam('${esc(k)}')">${esc(m.shortName || m.name || k)}</button>`;
+      }).join('')}
+    </div>
+  ` : '';
+
   if (mode === 'videos') {
-    if (!vidsData) return `<div class="panel">${toggleBar}<div class="skel-msg">Loading latest highlights…</div></div>`;
-    const vidSortMs = (v) => {
-      const lbl = String(v.publishedLabel || '').toLowerCase().trim();
-      if (lbl) {
-        if (lbl.includes('just now') || lbl === 'live' || lbl.startsWith('live ')) return Date.now();
-        const m = lbl.match(/(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mos?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\b/);
-        if (m) {
-          const n = Number(m[1]), u = m[2];
-          let mult = 3600000;
-          if (u === 's' || u.startsWith('sec')) mult = 1000;
-          else if (u === 'mo' || u.startsWith('mo')) mult = 30 * 86400000;
-          else if (u === 'm' || u.startsWith('min')) mult = 60000;
-          else if (u === 'h' || u.startsWith('hr') || u.startsWith('hour')) mult = 3600000;
-          else if (u === 'd' || u.startsWith('day')) mult = 86400000;
-          else if (u === 'w' || u.startsWith('wk') || u.startsWith('week')) mult = 7 * 86400000;
-          else if (u === 'y' || u.startsWith('yr') || u.startsWith('year')) mult = 365 * 86400000;
-          return Date.now() - n * mult;
-        }
-      }
-      const ts = new Date(v.publishedAt || 0).getTime();
-      return Number.isFinite(ts) ? ts : 0;
-    };
-    const list = (vidsData.videos || []).filter((v) => {
+    if (!vidsData) return `<div class="panel">${toolbar}${hubTeamStrip}<div class="skel-msg">Loading latest highlights…</div></div>`;
+    const rawList = (vidsData.videos || []).filter((v) => {
+      if (isHub && hubTeamFilter !== 'all' && v.teamKey !== hubTeamFilter) return false;
       if (APP.ui.videoCat !== 'all' && v.category !== APP.ui.videoCat) return false;
-      if (APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
+      if (!isHub && APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
       return true;
-    }).sort((a, b) => vidSortMs(b) - vidSortMs(a));
-    return `
-      <div class="panel">
-        ${toggleBar}
-        <div class="seg-bar" style="margin-bottom:14px;">
-          <button class="seg-btn ${APP.ui.videoCat === 'all' ? 'active' : ''}" onclick="setVideoCat('all')">All</button>
-          <button class="seg-btn ${APP.ui.videoCat === 'match' ? 'active' : ''}" onclick="setVideoCat('match')">Match</button>
-          <button class="seg-btn ${APP.ui.videoCat === 'player' ? 'active' : ''}" onclick="setVideoCat('player')">Player</button>
-          <button class="seg-btn ${APP.ui.videoCat === 'analysis' ? 'active' : ''}" onclick="setVideoCat('analysis')">Analysis</button>
-          <span class="dim" style="margin:0 4px;">|</span>
-          <button class="seg-btn ${APP.ui.videoPlayer === '' ? 'active' : ''}" onclick="setVideoPlayer('')">All Players</button>
-          ${(vidsData.playerFilters || []).slice(0, 7).map((pl) => `<button class="seg-btn ${APP.ui.videoPlayer === pl ? 'active' : ''}" onclick="setVideoPlayer('${esc(pl)}')">${esc(pl.split(' ').pop())}</button>`).join('')}
+    });
+    const list = dedupeAndSortVideos(rawList);
+    const featured = list[0] || null;
+    const queue = list.slice(1);
+
+    const catRow = `
+      <div class="vid-filter-row">
+        <button class="seg-btn ${APP.ui.videoCat === 'all' ? 'active' : ''}" onclick="setVideoCat('all')">All</button>
+        <button class="seg-btn ${APP.ui.videoCat === 'match' ? 'active' : ''}" onclick="setVideoCat('match')">Match</button>
+        <button class="seg-btn ${APP.ui.videoCat === 'player' ? 'active' : ''}" onclick="setVideoCat('player')">Player</button>
+        <button class="seg-btn ${APP.ui.videoCat === 'analysis' ? 'active' : ''}" onclick="setVideoCat('analysis')">Analysis</button>
+      </div>
+    `;
+
+    const featuredHtml = featured ? `
+      <div class="vid-hero" onclick="openVideo('${esc(featured.videoId)}','${esc(featured.title).replace(/'/g, '&#39;')}')">
+        <div class="vid-thumb">
+          <img src="${esc(featured.thumbnail)}" alt="" />
+          <span class="vid-play-badge" aria-hidden="true">▶</span>
+          ${featured.duration ? `<span class="vid-dur">${esc(featured.duration)}</span>` : ''}
         </div>
-        <div class="vid-grid">
-          ${list.map((v) => `
-            <div class="vid-card" onclick="openVideo('${esc(v.videoId)}','${esc(v.title).replace(/'/g, '&#39;')}')">
-              <div class="vid-thumb"><img src="${esc(v.thumbnail)}" alt="" loading="lazy"/>${v.duration ? `<span class="vid-dur">${esc(v.duration)}</span>` : ''}</div>
-              <div class="vid-info">
-                <div class="vid-title">${esc(v.title)}</div>
-                <div class="vid-meta"><span>${esc(v.channel)}</span><span>${esc(v.publishedLabel || fmtRel(v.publishedAt))}</span></div>
+        <div class="vid-hero-body">
+          <div class="vid-hero-tags">
+            <span class="tag tag-accent">Latest</span>
+            ${featured.teamLabel ? `<span class="tag">${esc(featured.teamLabel)}</span>` : ''}
+            ${featured.category && featured.category !== 'match' ? `<span class="tag">${esc(featured.category)}</span>` : ''}
+          </div>
+          <div class="vid-hero-title">${esc(featured.title)}</div>
+          <div class="vid-hero-meta">
+            <span>${esc(featured.channel)}</span>
+            <span>·</span>
+            <span>${esc(featured.publishedLabel || fmtRel(featured.publishedAt))}</span>
+            ${featured.views ? `<span>·</span><span>${esc(featured.views)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    ` : '';
+
+    const queueHtml = queue.length ? `
+      <div class="vid-list">
+        ${queue.map((v) => `
+          <div class="vid-row" onclick="openVideo('${esc(v.videoId)}','${esc(v.title).replace(/'/g, '&#39;')}')">
+            <div class="vid-row-thumb">
+              <img src="${esc(v.thumbnail)}" alt="" loading="lazy"/>
+              ${v.duration ? `<span class="vid-dur">${esc(v.duration)}</span>` : ''}
+            </div>
+            <div class="vid-row-info">
+              <div class="vid-row-title">${esc(v.title)}</div>
+              <div class="vid-row-meta">
+                ${v.teamLabel ? `<span class="tag">${esc(v.teamLabel)}</span>` : ''}
+                <span>${esc(v.channel)}</span>
+                <span>·</span>
+                <span>${esc(v.publishedLabel || fmtRel(v.publishedAt))}</span>
               </div>
             </div>
-          `).join('') || '<div class="empty">No highlights matching this filter.</div>'}
-        </div>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    return `
+      <div class="panel">
+        ${toolbar}
+        ${hubTeamStrip}
+        ${catRow}
+        ${featured ? `${featuredHtml}${queueHtml}` : '<div class="empty">No highlights matching this filter.</div>'}
       </div>
     `;
   }
 
   // Podcasts
-  if (!podsData) return `<div class="panel">${toggleBar}<div class="skel-msg">Loading latest podcast episodes…</div></div>`;
-  const teamEps = podsData.pistonsEpisodes || podsData.teamEpisodes || [];
-  const natEps = podsData.nationalMentions || [];
+  if (!podsData) return `<div class="panel">${toolbar}${hubTeamStrip}<div class="skel-msg">Loading latest podcast episodes…</div></div>`;
+  const rawTeamEps = podsData.pistonsEpisodes || podsData.teamEpisodes || [];
+  const rawNatEps = podsData.nationalMentions || [];
+  const teamEps = rawTeamEps.map((ep, origIdx) => ({ ep, origIdx }))
+    .filter(({ ep }) => !isHub || hubTeamFilter === 'all' || ep.teamKey === hubTeamFilter);
+  const natEps = rawNatEps.map((ep, origIdx) => ({ ep, origIdx }))
+    .filter(({ ep }) => !isHub || hubTeamFilter === 'all' || ep.teamKey === hubTeamFilter);
 
-  const renderPodList = (eps, kind) => eps.map((ep, idx) => `
+  const renderPodList = (entries, kind) => entries.map(({ ep, origIdx }) => `
     <div class="pod-row">
       ${ep.artwork ? `<img class="pod-art" src="${esc(ep.artwork)}" alt="" loading="lazy"/>` : ''}
       <div class="row-main">
-        <div class="row-sub" style="margin:0 0 2px;"><span class="accent">${esc(ep.showName)}</span><span>${esc(fmtRel(ep.pubDate))}</span>${ep.duration ? `<span>${esc(ep.duration)}</span>` : ''}</div>
+        <div class="row-sub" style="margin:0 0 2px;">${ep.teamLabel ? `<span class="tag">${esc(ep.teamLabel)}</span>` : ''}<span class="accent">${esc(ep.showName)}</span><span>${esc(fmtRel(ep.pubDate))}</span>${ep.duration ? `<span>${esc(ep.duration)}</span>` : ''}</div>
         <div class="row-title">${esc(ep.title)}</div>
         ${(ep.segments || []).length ? `
           <div class="ts-chips">
-            ${ep.segments.map((seg) => `<button class="ts-chip" onclick="playPod('${teamKey}','${kind}',${idx},${seg.seconds})">▶ ${esc(seg.timestamp)} · ${esc(seg.label.slice(0, 56))}</button>`).join('')}
+            ${ep.segments.map((seg) => `<button class="ts-chip" onclick="playPod('${esc(podCachePrefix)}','${kind}',${origIdx},${seg.seconds})">▶ ${esc(seg.timestamp)} · ${esc(seg.label.slice(0, 56))}</button>`).join('')}
             ${ep.link ? `<a class="quiet-btn" href="${esc(ep.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
           </div>
         ` : `
           <div style="display:flex;gap:8px;margin-top:7px;flex-wrap:wrap;">
-            ${ep.audioUrl ? `<button class="quiet-btn" onclick="playPod('${teamKey}','${kind}',${idx},0)">▶ Play</button>` : ''}
+            ${ep.audioUrl ? `<button class="quiet-btn" onclick="playPod('${esc(podCachePrefix)}','${kind}',${origIdx},0)">▶ Play</button>` : ''}
             ${ep.link ? `<a class="quiet-btn" href="${esc(ep.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
           </div>
         `}
@@ -579,15 +706,15 @@ function renderSharedMedia(vidsData, podsData, teamKey) {
 
   return `
     <div class="stack">
-      <div class="panel">${toggleBar}
+      <div class="panel">${toolbar}${hubTeamStrip}
         <div class="grid-2">
           <div>
             <div class="panel-title" style="margin-bottom:8px;">Team &amp; Dedicated Shows</div>
-            ${renderPodList(teamEps.slice(0, 10), 'team')}
+            ${renderPodList(teamEps.slice(0, 12), 'team')}
           </div>
           <div>
             <div class="panel-title" style="margin-bottom:8px;">National Mentions &amp; Timestamps</div>
-            ${renderPodList(natEps.slice(0, 10), 'national')}
+            ${renderPodList(natEps.slice(0, 12), 'national')}
           </div>
         </div>
       </div>
@@ -1754,7 +1881,7 @@ function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = 
       cacheTimes[key] = isUsefulClientPayload(key, data) ? Date.now() : 0;
       saveClientCache(key, data);
     }
-    if (!silent && (!expectedTeam || (APP.team === expectedTeam && (expectedTeam === 'hub' || APP.tab === expectedTab)))) {
+    if (!silent && (!expectedTeam || (APP.team === expectedTeam && APP.tab === expectedTab))) {
       renderCurrent();
     }
     return data;
@@ -1772,8 +1899,14 @@ function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = 
 function getPairsFor(team, tab) {
   if (team === 'hub') {
     const hubKey = getHubCacheKey();
-    const hubUrl = isCustomLineup() ? `/api/hub?teams=${encodeURIComponent(APP.myTeams.join(','))}` : '/api/hub';
-    return [[hubKey, hubUrl]];
+    const qs = isCustomLineup() ? `?teams=${encodeURIComponent(APP.myTeams.join(','))}` : '';
+    if (tab === 'media') {
+      return [
+        [`${hubKey}_videos`, `/api/hub/videos${qs}`],
+        [`${hubKey}_podcasts`, `/api/hub/podcasts${qs}`]
+      ];
+    }
+    return [[hubKey, `/api/hub${qs}`]];
   }
   const map = ROUTE_MAP[team];
   if (map) return map[tab] || [];
@@ -1815,10 +1948,18 @@ function scheduleIdlePrefetch() {
 }
 
 // ---------- ROUTER & PROGRESSIVE RENDER ----------
+function renderHubVideos() {
+  const hubKey = getHubCacheKey();
+  return renderSharedMedia(APP.cache[`${hubKey}_videos`], APP.cache[`${hubKey}_podcasts`], 'hub', {
+    isHub: true,
+    podCachePrefix: hubKey
+  });
+}
+
 function renderCurrent() {
   syncHeader();
   const root = document.getElementById('appRoot');
-  if (APP.team === 'hub') root.innerHTML = renderHub();
+  if (APP.team === 'hub') root.innerHTML = APP.tab === 'media' ? renderHubVideos() : renderHub();
   else if (APP.team === 'pistons') root.innerHTML = renderNbaTeam('pistons', APP.tab);
   else if (APP.team === 'warriors') root.innerHTML = renderNbaTeam('warriors', APP.tab);
   else if (APP.team === 'lions') root.innerHTML = renderNflTeam('lions', APP.tab);
@@ -1876,6 +2017,7 @@ window.openVideo = openVideo;
 window.playPod = playPod;
 window.setHubSched = (m) => { APP.ui.hubSchedMode = m; APP.ui.hubSchedExpanded = false; renderCurrent(); };
 window.toggleHubSchedExpand = () => { APP.ui.hubSchedExpanded = !APP.ui.hubSchedExpanded; renderCurrent(); };
+window.setHubVideoTeam = (k) => { APP.ui.hubVideoTeam = k; renderCurrent(); };
 window.setGamesMode = (m) => { APP.ui.gamesMode = m; renderCurrent(); };
 window.setHubNews = (k) => { APP.ui.hubNewsFilter = k; renderCurrent(); };
 window.setConf = (c) => { APP.ui.conf = c; renderCurrent(); };

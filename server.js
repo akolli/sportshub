@@ -598,6 +598,156 @@ app.get('/api/hub', async (req, res) => {
   }
 });
 
+// ================= COMBINED ALL-TEAMS VIDEOS & PODCASTS HUB =================
+const CURATED_SHORT_NAMES = {
+  pistons: 'Pistons',
+  warriors: 'Warriors',
+  lions: 'Lions',
+  niners: '49ers',
+  manutd: 'Man Utd',
+  india: 'India',
+  srh: 'SRH'
+};
+
+function isOfficialVideoChannel(ch) {
+  const c = String(ch || '').toLowerCase();
+  return /\b(nba|nfl|espn|nbc sports|fox sports|cbs sports|prime video|tnt|premier league|laliga|serie a|bundesliga|mls|bcci|ipl|icc|star sports|sky sports|tnt sports|house of highlights|bleacher report|detroit pistons|golden state warriors|detroit lions|san francisco 49ers|manchester united|real madrid|fc barcelona|arsenal|liverpool|chelsea|manchester city)\b/.test(c);
+}
+
+function parseRelVideoMs(v) {
+  const lbl = String(v?.publishedLabel || '').toLowerCase().trim();
+  if (lbl) {
+    if (lbl.includes('just now') || lbl === 'live' || lbl.startsWith('live ')) return Date.now();
+    const m = lbl.match(/(\d+)\s*(seconds?|secs?|s|minutes?|mins?|months?|mos?|mo|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|years?|yrs?|y)\b/);
+    if (m) {
+      const n = Number(m[1]), u = m[2];
+      let mult = 3600000;
+      if (u === 's' || u.startsWith('sec')) mult = 1000;
+      else if (u === 'mo' || u.startsWith('mo')) mult = 30 * 86400000;
+      else if (u === 'm' || u.startsWith('min')) mult = 60000;
+      else if (u === 'h' || u.startsWith('hr') || u.startsWith('hour')) mult = 3600000;
+      else if (u === 'd' || u.startsWith('day')) mult = 86400000;
+      else if (u === 'w' || u.startsWith('wk') || u.startsWith('week')) mult = 7 * 86400000;
+      else if (u === 'y' || u.startsWith('yr') || u.startsWith('year')) mult = 365 * 86400000;
+      return Date.now() - n * mult;
+    }
+  }
+  const ts = new Date(v?.publishedAt || 0).getTime();
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+app.get('/api/hub/videos', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const rawTeams = req.query.teams
+      ? String(req.query.teams).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12)
+      : DEFAULT_TEAM_KEYS;
+    const keys = rawTeams.length ? rawTeams : DEFAULT_TEAM_KEYS;
+
+    const fetchOne = async (key) => {
+      if (key === 'pistons') return { key, name: 'Pistons', data: await getCachedSection('videos', 360000, fetchPistonsVideos, true, force).catch(() => null) };
+      if (key === 'warriors') return { key, name: 'Warriors', data: await getCachedSection('gsw_videos', 360000, fetchWarriorsVideos, true, force).catch(() => null) };
+      if (key === 'lions') return { key, name: 'Lions', data: await getCachedSection('lions_videos', 360000, fetchLionsVideos, true, force).catch(() => null) };
+      if (key === 'niners') return { key, name: '49ers', data: await getCachedSection('sf_videos', 360000, fetchNinersVideos, true, force).catch(() => null) };
+      if (key === 'manutd') return { key, name: 'Man Utd', data: await getCachedSection('mufc_videos', 360000, fetchManUtdVideos, true, force).catch(() => null) };
+      if (key === 'india') return { key, name: 'India', data: await getCachedSection('ind_videos', 360000, fetchIndiaVideos, true, force).catch(() => null) };
+      if (key === 'srh') return { key, name: 'SRH', data: await getCachedSection('srh_videos', 360000, fetchSrhVideos, true, force).catch(() => null) };
+      const meta = await resolveTeam(key).catch(() => null);
+      if (!meta) return null;
+      const data = await getCachedSection(`dyn_${meta.key}_videos`, 360000, () => fetchGenericTeamVideos(meta), false, force).catch(() => null);
+      return { key: meta.key, name: meta.shortName || meta.name, data };
+    };
+
+    const parts = (await Promise.all(keys.map(fetchOne))).filter(Boolean);
+    const seenIds = new Set();
+    const merged = [];
+    for (const p of parts) {
+      const vids = Array.isArray(p.data?.videos) ? p.data.videos : [];
+      for (const v of vids.slice(0, 14)) {
+        if (!v?.videoId || seenIds.has(v.videoId)) continue;
+        seenIds.add(v.videoId);
+        merged.push({
+          ...v,
+          teamKey: p.key,
+          teamLabel: CURATED_SHORT_NAMES[p.key] || p.name,
+          isOfficial: isOfficialVideoChannel(v.channel),
+          _sortMs: parseRelVideoMs(v)
+        });
+      }
+    }
+
+    // Sort newest-first, prioritizing official league/team channels on near-ties
+    merged.sort((a, b) => {
+      const diff = b._sortMs - a._sortMs;
+      if (Math.abs(diff) < 3 * 3600 * 1000 && a.isOfficial !== b.isOfficial) {
+        return a.isOfficial ? -1 : 1;
+      }
+      return diff;
+    });
+
+    const out = merged.slice(0, 72).map(({ _sortMs, ...rest }) => rest);
+    res.json({ teamKeys: keys, videos: out, updatedAt: new Date().toISOString() });
+  } catch (err) {
+    res.status(502).json({ error: 'Failed to load combined videos.', detail: err.message });
+  }
+});
+
+app.get('/api/hub/podcasts', async (req, res) => {
+  try {
+    const force = req.query.refresh === '1';
+    const rawTeams = req.query.teams
+      ? String(req.query.teams).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean).slice(0, 12)
+      : DEFAULT_TEAM_KEYS;
+    const keys = rawTeams.length ? rawTeams : DEFAULT_TEAM_KEYS;
+
+    const fetchOne = async (key) => {
+      if (key === 'pistons') return { key, name: 'Pistons', data: await getCachedSection('podcasts', 600000, fetchPistonsPodcasts, true, force).catch(() => null) };
+      if (key === 'warriors') return { key, name: 'Warriors', data: await getCachedSection('gsw_podcasts', 600000, fetchWarriorsPodcasts, true, force).catch(() => null) };
+      if (key === 'lions') return { key, name: 'Lions', data: await getCachedSection('lions_podcasts', 600000, fetchLionsPodcasts, true, force).catch(() => null) };
+      if (key === 'niners') return { key, name: '49ers', data: await getCachedSection('sf_podcasts', 600000, fetchNinersPodcasts, true, force).catch(() => null) };
+      if (key === 'manutd') return { key, name: 'Man Utd', data: await getCachedSection('mufc_podcasts', 600000, fetchManUtdPodcasts, true, force).catch(() => null) };
+      if (key === 'india') return { key, name: 'India', data: await getCachedSection('ind_podcasts', 600000, fetchIndiaPodcasts, true, force).catch(() => null) };
+      if (key === 'srh') return { key, name: 'SRH', data: await getCachedSection('srh_podcasts', 600000, fetchSrhPodcasts, true, force).catch(() => null) };
+      const meta = await resolveTeam(key).catch(() => null);
+      if (!meta) return null;
+      const data = await getCachedSection(`dyn_${meta.key}_podcasts`, 600000, () => fetchGenericTeamPodcasts(meta), false, force).catch(() => null);
+      return { key: meta.key, name: meta.shortName || meta.name, data };
+    };
+
+    const parts = (await Promise.all(keys.map(fetchOne))).filter(Boolean);
+    const seen = new Set();
+    const teamEpisodes = [];
+    const nationalMentions = [];
+
+    for (const p of parts) {
+      const tEps = p.data?.pistonsEpisodes || p.data?.teamEpisodes || [];
+      for (const ep of tEps.slice(0, 6)) {
+        const k = String(ep.audioUrl || ep.title || '').toLowerCase();
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        teamEpisodes.push({ ...ep, teamKey: p.key, teamLabel: CURATED_SHORT_NAMES[p.key] || p.name });
+      }
+      for (const ep of (p.data?.nationalMentions || []).slice(0, 4)) {
+        const k = `nat_${String(ep.audioUrl || ep.title || '').toLowerCase()}`;
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        nationalMentions.push({ ...ep, teamKey: p.key, teamLabel: CURATED_SHORT_NAMES[p.key] || p.name });
+      }
+    }
+
+    teamEpisodes.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+    nationalMentions.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+    res.json({
+      teamKeys: keys,
+      teamEpisodes: teamEpisodes.slice(0, 32),
+      nationalMentions: nationalMentions.slice(0, 18),
+      updatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    res.status(502).json({ error: 'Failed to load combined podcasts.', detail: err.message });
+  }
+});
+
 // ================= DETROIT PISTONS =================
 app.get('/api/overview', async (req, res) => {
   try {
