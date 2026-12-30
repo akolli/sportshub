@@ -892,7 +892,7 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
         <button class="seg-btn ${APP.ui.videoCat === 'all' ? 'active' : ''}" onclick="setVideoCat('all')">All</button>
         <button class="seg-btn ${APP.ui.videoCat === 'match' ? 'active' : ''}" onclick="setVideoCat('match')">Match</button>
         <button class="seg-btn ${APP.ui.videoCat === 'player' ? 'active' : ''}" onclick="setVideoCat('player')">Player</button>
-        <button class="seg-btn ${APP.ui.videoCat === 'analysis' ? 'active' : ''}" onclick="setVideoCat('analysis')">Analysis</button>
+        <button class="seg-btn ${APP.ui.videoCat === 'analysis' ? 'active' : ''}" onclick="setVideoCat('analysis')">Talk &amp; Clips</button>
       </div>
     `;
 
