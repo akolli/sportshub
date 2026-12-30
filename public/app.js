@@ -783,6 +783,59 @@ function dedupeAndSortVideos(videos) {
   return out;
 }
 
+function isVideoPlayableInRegion(v, region) {
+  const regs = Array.isArray(v?.playableRegions) && v.playableRegions.length ? v.playableRegions : ['ALL'];
+  if (regs.includes('ALL') || regs.includes(region)) return true;
+  return false;
+}
+
+function officialHighlightStripHtml(teamKey, isHub) {
+  const reg = getEffectiveWatchRegion();
+  const meta = getTeamMeta(teamKey);
+  const links = [];
+  const addLink = (label, url, pkg = '') => {
+    const finalUrl = pkg ? toAndroidIntent(url, pkg) : url;
+    const targetAttr = (pkg && IS_ANDROID) ? '' : ' target="_blank" rel="noopener"';
+    links.push(`<a class="watch-pill" href="${esc(finalUrl)}"${targetAttr} onclick="event.stopPropagation();trackWatchClick('${esc(label)}','${esc(teamKey)}')">▶ ${esc(label)} ↗</a>`);
+  };
+
+  if (isHub) {
+    const hasIpl = APP.myTeams.some((k) => k === 'srh' || getTeamMeta(k)?.league === 'ipl');
+    const hasInd = APP.myTeams.includes('india');
+    if (hasIpl) addLink('IPLT20.com', 'https://www.iplt20.com/videos/highlights');
+    if (hasInd) addLink('BCCI.tv', 'https://www.bcci.tv/international/men/videos');
+    if (reg === 'IN') {
+      addLink('JioHotstar', 'https://www.hotstar.com/in/sports', 'in.startv.hotstar');
+      addLink('SonyLIV', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
+    }
+  } else if (teamKey === 'srh' || meta?.league === 'ipl') {
+    const iplSlug = teamKey === 'srh'
+      ? 'sunrisers-hyderabad'
+      : String(meta?.fullName || meta?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    addLink('IPLT20.com Highlights', iplSlug ? `https://www.iplt20.com/teams/${iplSlug}/videos` : 'https://www.iplt20.com/videos/highlights');
+    if (reg === 'IN') addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
+  } else if (teamKey === 'india') {
+    addLink('BCCI.tv Highlights', 'https://www.bcci.tv/international/men/videos');
+    if (reg === 'IN') {
+      addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
+      addLink('SonyLIV', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
+    }
+  } else if ((teamKey === 'manutd' || meta?.sport === 'soccer') && reg === 'IN') {
+    if (meta?.league === 'esp.1' || meta?.league === 'fra.1') {
+      addLink('FanCode Highlights', 'https://www.fancode.com/football', 'com.dream11sportsguru');
+    } else if (meta?.league === 'ger.1') {
+      addLink('SonyLIV Highlights', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
+    } else if (meta?.league === 'ita.1') {
+      addLink('DAZN Highlights', 'https://www.dazn.com/en-IN/home', 'com.dazn');
+    } else {
+      addLink('JioHotstar EPL Highlights', 'https://www.hotstar.com/in/sports/football', 'in.startv.hotstar');
+    }
+  }
+
+  if (!links.length) return '';
+  return `<div class="official-hl-strip"><span class="official-hl-label">Official Portals</span>${links.join('')}</div>`;
+}
+
 function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
   const isHub = Boolean(opts.isHub);
   const podCachePrefix = opts.podCachePrefix || teamKey;
@@ -821,13 +874,16 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
 
   if (mode === 'videos') {
     if (!vidsData) return `<div class="panel">${toolbar}${hubTeamStrip}<div class="skel-msg">Loading latest highlights…</div></div>`;
-    const rawList = (vidsData.videos || []).filter((v) => {
+    const activeReg = getEffectiveWatchRegion();
+    const baseMatched = (vidsData.videos || []).filter((v) => {
       if (isHub && hubTeamFilter !== 'all' && v.teamKey !== hubTeamFilter) return false;
       if (APP.ui.videoCat !== 'all' && v.category !== APP.ui.videoCat) return false;
       if (!isHub && APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
       return true;
     });
-    const list = dedupeAndSortVideos(rawList);
+    const regionMatched = baseMatched.filter((v) => isVideoPlayableInRegion(v, activeReg));
+    const list = dedupeAndSortVideos(regionMatched.length ? regionMatched : baseMatched);
+    APP.videoPlaylist = list;
     const featured = list[0] || null;
     const queue = list.slice(1);
 
@@ -840,10 +896,13 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
       </div>
     `;
 
+    const officialStrip = officialHighlightStripHtml(isHub && hubTeamFilter !== 'all' ? hubTeamFilter : teamKey, isHub && hubTeamFilter === 'all');
+
     const featuredHtml = featured ? `
-      <div class="vid-hero" onclick="openVideo('${esc(featured.videoId)}','${esc(featured.title).replace(/'/g, '&#39;')}')">
+      <div class="vid-hero" onclick="openVideoAt(0)">
         <div class="vid-thumb">
           <img src="${esc(featured.thumbnail)}" alt="" />
+          ${featured.externalOnly ? `<span class="vid-ext-badge">${esc(featured.sourceBadge || featured.channel)} ↗</span>` : ''}
           <span class="vid-play-badge" aria-hidden="true">▶</span>
           ${featured.duration ? `<span class="vid-dur">${esc(featured.duration)}</span>` : ''}
         </div>
@@ -851,6 +910,7 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
           <div class="vid-hero-tags">
             <span class="tag tag-accent">Latest</span>
             ${featured.teamLabel ? `<span class="tag">${esc(featured.teamLabel)}</span>` : ''}
+            ${featured.externalOnly ? `<span class="tag">${esc(featured.sourceBadge || 'Official')}</span>` : ''}
             ${featured.category && featured.category !== 'match' ? `<span class="tag">${esc(featured.category)}</span>` : ''}
           </div>
           <div class="vid-hero-title">${esc(featured.title)}</div>
@@ -866,10 +926,11 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
 
     const queueHtml = queue.length ? `
       <div class="vid-list">
-        ${queue.map((v) => `
-          <div class="vid-row" onclick="openVideo('${esc(v.videoId)}','${esc(v.title).replace(/'/g, '&#39;')}')">
+        ${queue.map((v, i) => `
+          <div class="vid-row" onclick="openVideoAt(${i + 1})">
             <div class="vid-row-thumb">
               <img src="${esc(v.thumbnail)}" alt="" loading="lazy"/>
+              ${v.externalOnly ? `<span class="vid-ext-badge">${esc(v.sourceBadge || 'OFF')}</span>` : ''}
               ${v.duration ? `<span class="vid-dur">${esc(v.duration)}</span>` : ''}
             </div>
             <div class="vid-row-info">
@@ -891,6 +952,7 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
         ${toolbar}
         ${hubTeamStrip}
         ${catRow}
+        ${officialStrip}
         ${featured ? `${featuredHtml}${queueHtml}` : '<div class="empty">No highlights matching this filter.</div>'}
       </div>
     `;
@@ -1178,6 +1240,30 @@ function renderHub() {
   const visibleSched = isExpanded ? fullSchedList : fullSchedList.slice(0, collapsedLimit);
   const hiddenCount = Math.max(0, fullSchedList.length - visibleSched.length);
 
+  const recentHighlightPillHtml = (ev) => {
+    if (ev.isLive) return '';
+    const reg = getEffectiveWatchRegion();
+    const meta = getTeamMeta(ev.teamKey);
+    if (ev.teamKey === 'srh' || meta?.league === 'ipl') {
+      const url = reg === 'IN' ? toAndroidIntent('https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar') : 'https://www.iplt20.com/videos/highlights';
+      const lbl = reg === 'IN' ? 'JioHotstar Highlights' : 'IPLT20 Highlights';
+      const tgt = (reg === 'IN' && IS_ANDROID) ? '' : ' target="_blank" rel="noopener"';
+      return `<a class="hl-mini-pill" href="${esc(url)}"${tgt} onclick="event.stopPropagation();trackWatchClick('${esc(lbl)}','${esc(ev.teamKey)}')">▶ ${esc(lbl)} ↗</a>`;
+    }
+    if (ev.teamKey === 'india') {
+      const url = reg === 'IN' ? toAndroidIntent('https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar') : 'https://www.bcci.tv/international/men/videos';
+      const lbl = reg === 'IN' ? 'JioHotstar Highlights' : 'BCCI.tv Highlights';
+      const tgt = (reg === 'IN' && IS_ANDROID) ? '' : ' target="_blank" rel="noopener"';
+      return `<a class="hl-mini-pill" href="${esc(url)}"${tgt} onclick="event.stopPropagation();trackWatchClick('${esc(lbl)}','${esc(ev.teamKey)}')">▶ ${esc(lbl)} ↗</a>`;
+    }
+    if ((ev.teamKey === 'manutd' || meta?.sport === 'soccer') && reg === 'IN') {
+      const url = toAndroidIntent('https://www.hotstar.com/in/sports/football', 'in.startv.hotstar');
+      const tgt = IS_ANDROID ? '' : ' target="_blank" rel="noopener"';
+      return `<a class="hl-mini-pill" href="${esc(url)}"${tgt} onclick="event.stopPropagation();trackWatchClick('JioHotstar Highlights','${esc(ev.teamKey)}')">▶ JioHotstar Highlights ↗</a>`;
+    }
+    return `<button class="hl-mini-pill" onclick="event.stopPropagation();openTeamVideos('${esc(ev.teamKey)}')">▶ Highlights</button>`;
+  };
+
   const schedRowsHtml = schedMode === 'recent'
     ? (visibleSched.map((ev) => {
         const tagCls = ev.isLive ? 'tag-live' : (ev.outcome === 'W' ? 'tag-win' : ev.outcome === 'L' ? 'tag-loss' : '');
@@ -1198,6 +1284,7 @@ function renderHub() {
               <div class="row-main">
                 <div class="row-title">${esc(ev.title)}</div>
                 <div class="row-sub">${esc(ev.teamName)} · ${esc(ev.sub)}</div>
+                ${recentHighlightPillHtml(ev)}
               </div>
             </div>
             <div style="text-align:right;flex-shrink:0;">
@@ -1914,13 +2001,300 @@ async function openBox(id, sport, league = 'eng.1', forceRefresh = false) {
   }
 }
 
-function openVideo(videoId, titleText) {
-  document.getElementById('videoModalTitle').textContent = titleText;
-  document.getElementById('videoModalBody').innerHTML = `
-    <div class="yt-frame"><iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
-  `;
-  document.getElementById('videoModal').classList.remove('hidden');
+// ---------- SWIPEABLE HIGHLIGHT REELS DECK (AUTOPLAY NEXT + SWIPE UP/DOWN/LEFT/RIGHT) ----------
+const REEL_AUTOPLAY_KEY = 'sportshub_reel_autoplay_v1';
+const VIDEO_DECK = {
+  list: [],
+  idx: 0,
+  autoplay: (() => {
+    try { return localStorage.getItem(REEL_AUTOPLAY_KEY) !== '0'; } catch { return true; }
+  })(),
+  ytPlayer: null,
+  ytApiPromise: null,
+  autoTimer: null,
+  autoInterval: null
+};
+
+function loadYouTubeIframeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+  if (VIDEO_DECK.ytApiPromise) return VIDEO_DECK.ytApiPromise;
+  VIDEO_DECK.ytApiPromise = new Promise((resolve) => {
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prev === 'function') prev();
+      resolve(window.YT);
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.async = true;
+    tag.onerror = () => resolve(null);
+    document.head.appendChild(tag);
+    // Fallback timeout so playback never hangs if YT API script is slow/blocked
+    setTimeout(() => resolve(window.YT && window.YT.Player ? window.YT : null), 3500);
+  });
+  return VIDEO_DECK.ytApiPromise;
 }
+
+function clearReelTimers() {
+  if (VIDEO_DECK.autoTimer) { clearTimeout(VIDEO_DECK.autoTimer); VIDEO_DECK.autoTimer = null; }
+  if (VIDEO_DECK.autoInterval) { clearInterval(VIDEO_DECK.autoInterval); VIDEO_DECK.autoInterval = null; }
+  const toast = document.getElementById('reelAutoToast');
+  if (toast) toast.remove();
+}
+
+function destroyReelPlayer() {
+  clearReelTimers();
+  if (VIDEO_DECK.ytPlayer) {
+    try { VIDEO_DECK.ytPlayer.destroy(); } catch { /* ignore */ }
+    VIDEO_DECK.ytPlayer = null;
+  }
+}
+
+function closeVideoModal() {
+  destroyReelPlayer();
+  document.getElementById('videoModal').classList.add('hidden');
+  document.getElementById('videoModalBody').innerHTML = '';
+  const cnt = document.getElementById('videoDeckCounter');
+  if (cnt) cnt.textContent = '';
+}
+
+function startReelAutoAdvance() {
+  clearReelTimers();
+  if (!VIDEO_DECK.autoplay || VIDEO_DECK.idx >= VIDEO_DECK.list.length - 1) return;
+  const wrap = document.querySelector('#videoModalBody .reel-player-wrap');
+  if (!wrap) return;
+  let secs = 2;
+  const toast = document.createElement('div');
+  toast.id = 'reelAutoToast';
+  toast.className = 'reel-auto-toast';
+  const renderToast = () => {
+    toast.innerHTML = `<span>Up next in ${secs}s…</span><button class="quiet-btn" style="padding:2px 8px;" onclick="nextVideo()">Play now</button><button class="quiet-btn" style="padding:2px 8px;" onclick="cancelReelAutoAdvance()">Stay</button>`;
+  };
+  renderToast();
+  wrap.appendChild(toast);
+  VIDEO_DECK.autoInterval = setInterval(() => {
+    secs -= 1;
+    if (secs > 0) renderToast();
+  }, 1000);
+  VIDEO_DECK.autoTimer = setTimeout(() => {
+    clearReelTimers();
+    nextVideo();
+  }, 2000);
+}
+
+function bindReelSwipe(el) {
+  if (!el) return;
+  let sx = 0, sy = 0, active = false;
+  el.addEventListener('touchstart', (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    if (e.target.closest('button, a, select, input')) return;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    active = true;
+  }, { passive: true });
+
+  el.addEventListener('touchend', (e) => {
+    if (!active || !e.changedTouches || !e.changedTouches.length) return;
+    active = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    // Swipe up or swipe left -> Next highlight; Swipe down or swipe right -> Previous highlight
+    if (absY >= 44 && absY >= absX) {
+      if (dy < 0) nextVideo();
+      else prevVideo();
+    } else if (absX >= 52 && absX > absY) {
+      if (dx < 0) nextVideo();
+      else prevVideo();
+    }
+  }, { passive: true });
+}
+
+function mountReelPlayer(v) {
+  const wrap = document.getElementById('reelPlayerWrap');
+  if (!wrap) return;
+  if (v.externalOnly) {
+    wrap.innerHTML = `
+      <div class="reel-ext-card">
+        ${v.thumbnail ? `<img src="${esc(v.thumbnail)}" alt="" />` : ''}
+        <div class="reel-ext-overlay">
+          <span class="tag tag-accent">${esc(v.sourceBadge || v.channel)} Official</span>
+          <div style="font-size:0.94rem;font-weight:600;line-height:1.35;">${esc(v.title)}</div>
+          <a class="reel-ext-cta" href="${esc(v.url)}" target="_blank" rel="noopener" onclick="trackWatchClick('${esc(v.sourceBadge || v.channel)}','${esc(v.teamKey || APP.team)}')">▶ Watch on ${esc(v.channel)} ↗</a>
+          <div class="dim" style="font-size:0.72rem;">Official ${esc(v.channel)} highlights play on their portal · swipe for next clip</div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  wrap.innerHTML = `<div id="ytDeckPlayer"></div>`;
+  const expectedIdx = VIDEO_DECK.idx;
+  loadYouTubeIframeApi().then((YT) => {
+    if (VIDEO_DECK.idx !== expectedIdx || document.getElementById('videoModal').classList.contains('hidden')) return;
+    if (YT && YT.Player) {
+      try {
+        VIDEO_DECK.ytPlayer = new YT.Player('ytDeckPlayer', {
+          videoId: v.videoId,
+          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, origin: location.origin },
+          events: {
+            onStateChange: (ev) => {
+              if (ev.data === 0) startReelAutoAdvance();
+              else if (ev.data === 1) clearReelTimers();
+            },
+            onError: () => {
+              const target = document.getElementById('reelPlayerWrap');
+              if (!target) return;
+              target.innerHTML = `
+                <div class="reel-ext-card">
+                  ${v.thumbnail ? `<img src="${esc(v.thumbnail)}" alt="" />` : ''}
+                  <div class="reel-ext-overlay">
+                    <div style="font-size:0.86rem;font-weight:600;">This broadcaster restricts inline playback</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                      <a class="reel-ext-cta" href="${esc(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener">▶ Open on YouTube ↗</a>
+                      ${VIDEO_DECK.idx < VIDEO_DECK.list.length - 1 ? `<button class="reel-nav-btn" onclick="nextVideo()">Next Highlight ›</button>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }
+          }
+        });
+        return;
+      } catch { /* fall through to iframe */ }
+    }
+    const target = document.getElementById('reelPlayerWrap');
+    if (target) {
+      target.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    }
+  });
+}
+
+function renderReelDeck(slideDir = '') {
+  const v = VIDEO_DECK.list[VIDEO_DECK.idx];
+  if (!v) return;
+  destroyReelPlayer();
+
+  const total = VIDEO_DECK.list.length;
+  const hasPrev = VIDEO_DECK.idx > 0;
+  const hasNext = VIDEO_DECK.idx < total - 1;
+  const nextItem = hasNext ? VIDEO_DECK.list[VIDEO_DECK.idx + 1] : null;
+
+  document.getElementById('videoModalTitle').textContent = v.title || 'Highlight';
+  const cnt = document.getElementById('videoDeckCounter');
+  if (cnt) cnt.textContent = total > 1 ? `${VIDEO_DECK.idx + 1} / ${total}` : '';
+
+  const slideCls = slideDir === 'up' ? 'slide-up' : (slideDir === 'down' ? 'slide-down' : '');
+  const body = document.getElementById('videoModalBody');
+  body.innerHTML = `
+    <div class="reel-stage ${slideCls}" id="reelStage">
+      <div class="reel-player-wrap" id="reelPlayerWrap"></div>
+      <div class="reel-swipe-surface" id="reelSwipeSurface">
+        <div class="reel-grip" aria-hidden="true"></div>
+        <div class="reel-meta-row">
+          <div class="reel-channel">
+            ${v.teamLabel ? `<span class="tag">${esc(v.teamLabel)}</span>` : ''}
+            <strong>${esc(v.channel)}</strong>
+            <span>·</span>
+            <span>${esc(v.publishedLabel || fmtRel(v.publishedAt))}</span>
+            ${v.views ? `<span>·</span><span>${esc(v.views)}</span>` : ''}
+          </div>
+          <a class="quiet-btn" style="padding:3px 9px;font-size:0.71rem;" href="${esc(v.url || `https://www.youtube.com/watch?v=${v.videoId}`)}" target="_blank" rel="noopener">Open ↗</a>
+        </div>
+        ${total > 1 ? `
+          <div class="reel-nav-row">
+            <div class="reel-nav-btns">
+              <button class="reel-nav-btn" id="reelPrevBtn" onclick="prevVideo()" ${hasPrev ? '' : 'disabled'}>‹ Prev</button>
+              <button class="reel-nav-btn" id="reelNextBtn" onclick="nextVideo()" ${hasNext ? '' : 'disabled'}>Next ›</button>
+            </div>
+            <span class="reel-swipe-hint hide-xs">Swipe ↑↓ or ←→</span>
+            <button class="quiet-btn ${VIDEO_DECK.autoplay ? 'teams-pick-btn' : ''}" id="reelAutoBtn" onclick="toggleReelAutoplay()" title="Autoplay next highlight when current ends">Autoplay: ${VIDEO_DECK.autoplay ? 'ON' : 'OFF'}</button>
+          </div>
+        ` : ''}
+        ${nextItem ? `
+          <div class="reel-upnext" onclick="nextVideo()">
+            <img src="${esc(nextItem.thumbnail)}" alt="" />
+            <div class="reel-upnext-body">
+              <div class="reel-upnext-kicker">Up Next · ${esc(nextItem.channel)}</div>
+              <div class="reel-upnext-title">${esc(nextItem.title)}</div>
+            </div>
+            <span class="dim" style="font-size:0.9rem;">›</span>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+  `;
+
+  document.getElementById('videoModal').classList.remove('hidden');
+  mountReelPlayer(v);
+  bindReelSwipe(document.getElementById('reelSwipeSurface'));
+  bindReelSwipe(document.querySelector('#videoModal .modal-head'));
+}
+
+function openVideoAt(idx) {
+  const list = Array.isArray(APP.videoPlaylist) && APP.videoPlaylist.length ? APP.videoPlaylist : [];
+  if (!list.length) return;
+  VIDEO_DECK.list = list;
+  VIDEO_DECK.idx = Math.max(0, Math.min(list.length - 1, Number(idx) || 0));
+  renderReelDeck('');
+}
+
+function openVideo(videoId, titleText) {
+  const list = Array.isArray(APP.videoPlaylist) ? APP.videoPlaylist : [];
+  const foundIdx = list.findIndex((v) => v.videoId === videoId);
+  if (foundIdx >= 0) {
+    openVideoAt(foundIdx);
+    return;
+  }
+  VIDEO_DECK.list = [{ videoId, title: titleText || 'Highlight', channel: 'YouTube', url: `https://www.youtube.com/watch?v=${videoId}` }];
+  VIDEO_DECK.idx = 0;
+  renderReelDeck('');
+}
+
+function nextVideo() {
+  if (VIDEO_DECK.idx >= VIDEO_DECK.list.length - 1) return;
+  VIDEO_DECK.idx += 1;
+  renderReelDeck('up');
+}
+
+function prevVideo() {
+  if (VIDEO_DECK.idx <= 0) return;
+  VIDEO_DECK.idx -= 1;
+  renderReelDeck('down');
+}
+
+function toggleReelAutoplay() {
+  VIDEO_DECK.autoplay = !VIDEO_DECK.autoplay;
+  try { localStorage.setItem(REEL_AUTOPLAY_KEY, VIDEO_DECK.autoplay ? '1' : '0'); } catch { /* ignore */ }
+  const btn = document.getElementById('reelAutoBtn');
+  if (btn) {
+    btn.textContent = `Autoplay: ${VIDEO_DECK.autoplay ? 'ON' : 'OFF'}`;
+    btn.classList.toggle('teams-pick-btn', VIDEO_DECK.autoplay);
+  }
+  if (!VIDEO_DECK.autoplay) clearReelTimers();
+}
+
+function cancelReelAutoAdvance() {
+  clearReelTimers();
+}
+
+function openTeamVideos(teamKey) {
+  if (!teamKey) return;
+  APP.team = teamKey;
+  APP.tab = 'media';
+  APP.ui.mediaMode = 'videos';
+  renderCurrent();
+  fetchForCurrent(false);
+  trackEvent('view', { team: APP.team, tab: APP.tab });
+}
+
+window.openVideoAt = openVideoAt;
+window.nextVideo = nextVideo;
+window.prevVideo = prevVideo;
+window.toggleReelAutoplay = toggleReelAutoplay;
+window.cancelReelAutoAdvance = cancelReelAutoAdvance;
+window.openTeamVideos = openTeamVideos;
 
 // ---------- AUDIO PLAYER ----------
 const audioEl = document.getElementById('audioEl');
@@ -2636,25 +3010,31 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('[data-close]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.close;
-      document.getElementById(id).classList.add('hidden');
-      if (id === 'videoModal') document.getElementById('videoModalBody').innerHTML = '';
+      if (id === 'videoModal') closeVideoModal();
+      else document.getElementById(id).classList.add('hidden');
     });
   });
   document.querySelectorAll('.modal-backdrop').forEach((bg) => {
     bg.addEventListener('click', (e) => {
       if (e.target === bg) {
-        bg.classList.add('hidden');
-        if (bg.id === 'videoModal') document.getElementById('videoModalBody').innerHTML = '';
+        if (bg.id === 'videoModal') closeVideoModal();
+        else bg.classList.add('hidden');
       }
     });
   });
   document.addEventListener('keydown', (e) => {
+    const vidOpen = !document.getElementById('videoModal').classList.contains('hidden');
     if (e.key === 'Escape') {
       document.getElementById('boxModal').classList.add('hidden');
-      document.getElementById('videoModal').classList.add('hidden');
+      closeVideoModal();
       document.getElementById('widgetModal').classList.add('hidden');
       document.getElementById('teamsModal').classList.add('hidden');
-      document.getElementById('videoModalBody').innerHTML = '';
+    } else if (vidOpen && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      nextVideo();
+    } else if (vidOpen && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) {
+      e.preventDefault();
+      prevVideo();
     }
   });
 

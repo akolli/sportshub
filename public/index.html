@@ -6,13 +6,13 @@
   <title>SportsHub — Pistons, Warriors, Lions, 49ers, Man Utd, India &amp; SRH</title>
   <meta name="description" content="Minimalist live sports hub for Detroit Pistons, Golden State Warriors, Detroit Lions, San Francisco 49ers, Manchester United, India Men's Cricket, and Sunrisers Hyderabad." />
   <meta name="theme-color" content="#090a0d" />
-  <link rel="manifest" href="/manifest.json?v=29" />
-  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=29" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=29" />
+  <link rel="manifest" href="/manifest.json?v=30" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=30" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=30" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=29" />
+  <link rel="stylesheet" href="/styles.css?v=30" />
 </head>
 <body>
   <header class="header">
@@ -80,12 +80,15 @@
     </div>
   </div>
 
-  <!-- Minimalist Video Modal -->
+  <!-- Swipeable Highlight Reels Modal (Autoplay Next + Vertical/Horizontal Swipe) -->
   <div class="modal-backdrop hidden" id="videoModal" role="dialog" aria-modal="true">
-    <div class="modal-panel modal-video">
+    <div class="modal-panel modal-video modal-reels">
       <div class="modal-head">
         <span id="videoModalTitle" class="modal-title">Highlight</span>
-        <button class="icon-btn" data-close="videoModal" aria-label="Close">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <span id="videoDeckCounter" class="mono dim" style="font-size:0.74rem;"></span>
+          <button class="icon-btn" data-close="videoModal" aria-label="Close">✕</button>
+        </div>
       </div>
       <div class="modal-body" id="videoModalBody"></div>
     </div>
@@ -143,7 +146,7 @@
     <audio id="audioEl" preload="metadata"></audio>
   </div>
 
-  <script src="/app.js?v=29"></script>
-  <script src="/teams.js?v=29"></script>
+  <script src="/app.js?v=30"></script>
+  <script src="/teams.js?v=30"></script>
 </body>
 </html>
