@@ -175,10 +175,10 @@ function crestHtml(src, size = 'sm', extraStyle = '') {
 }
 const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
 
-function toAndroidIntent(webUrl, pkg) {
-  if (!IS_ANDROID || !pkg) return webUrl;
-  const clean = String(webUrl || '').replace(/^https?:\/\//i, '');
-  return `intent://${clean}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+function toAndroidIntent(intentUrl, pkg, fallbackUrl = intentUrl) {
+  if (!IS_ANDROID || !pkg) return fallbackUrl || intentUrl;
+  const clean = String(intentUrl || '').replace(/^https?:\/\//i, '');
+  return `intent://${clean}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(fallbackUrl || intentUrl)};end`;
 }
 
 function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
@@ -204,8 +204,11 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   }
 
   if (s.includes('peacock') || s.includes('nbc')) {
-    const webUrl = 'https://www.peacocktv.com/watch/sports';
-    return { label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock', url: toAndroidIntent(webUrl, 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
+    return {
+      label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock',
+      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', 'https://www.peacocktv.com/watch/sports'),
+      isApp: IS_ANDROID
+    };
   }
   if (s.includes('apple tv') || comp.includes('mls')) {
     return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
@@ -251,7 +254,11 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     if (comp.includes('ligue 1') || meta?.league === 'fra.1') {
       return { label: 'beIN Sports', url: 'https://www.beinsports.com/en-us', isApp: false };
     }
-    return { label: 'Peacock', url: toAndroidIntent('https://www.peacocktv.com/watch/sports', 'com.peacocktv.peacockandroid'), isApp: IS_ANDROID };
+    return {
+      label: 'Peacock',
+      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', 'https://www.peacocktv.com/watch/sports'),
+      isApp: IS_ANDROID
+    };
   }
   if (sport === 'nfl' || teamKey === 'lions' || teamKey === 'niners') {
     return { label: raw || 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
