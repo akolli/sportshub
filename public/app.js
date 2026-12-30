@@ -553,15 +553,24 @@ function startCountdowns() {
 }
 
 // ---------- Theme & Header ----------
+let _renderedTeamSwitchSig = '';
 function renderTeamSwitchPills() {
   const nav = document.getElementById('teamSwitch');
   if (!nav) return;
-  const pills = [`<button class="ts-btn ${APP.team === 'hub' ? 'active' : ''}" data-team="hub">All</button>`];
-  for (const k of APP.myTeams) {
-    const m = getTeamMeta(k);
-    pills.push(`<button class="ts-btn ${APP.team === k ? 'active' : ''}" data-team="${esc(k)}">${esc(m.shortName || m.name || k)}</button>`);
+  const sig = APP.myTeams.join(',');
+  if (_renderedTeamSwitchSig !== sig || !nav.children.length) {
+    const pills = [`<button class="ts-btn ${APP.team === 'hub' ? 'active' : ''}" data-team="hub">All</button>`];
+    for (const k of APP.myTeams) {
+      const m = getTeamMeta(k);
+      pills.push(`<button class="ts-btn ${APP.team === k ? 'active' : ''}" data-team="${esc(k)}">${esc(m.shortName || m.name || k)}</button>`);
+    }
+    nav.innerHTML = pills.join('');
+    _renderedTeamSwitchSig = sig;
+  } else {
+    for (const btn of nav.children) {
+      btn.classList.toggle('active', btn.dataset.team === APP.team);
+    }
   }
-  nav.innerHTML = pills.join('');
 }
 
 function hexToSoftRgba(hex, alpha = 0.14) {
@@ -720,11 +729,6 @@ function renderSpark(points) {
 }
 
 // ---------- SHARED MEDIA (VIDEOS + PODCASTS) & BUZZ (NEWS + REDDIT + RUMORS) RENDERERS ----------
-function isOfficialChannelClient(ch) {
-  const c = String(ch || '').toLowerCase();
-  return /\b(nba|nfl|espn|nbc sports|fox sports|cbs sports|prime video|tnt|premier league|laliga|serie a|bundesliga|mls|bcci|ipl|icc|star sports|sky sports|tnt sports|house of highlights|bleacher report|detroit pistons|golden state warriors|detroit lions|san francisco 49ers|manchester united|real madrid|fc barcelona|arsenal|liverpool|chelsea|manchester city)\b/.test(c);
-}
-
 function vidSortMs(v) {
   const lbl = String(v?.publishedLabel || '').toLowerCase().trim();
   if (lbl) {
@@ -736,7 +740,6 @@ function vidSortMs(v) {
       if (u === 's' || u.startsWith('sec')) mult = 1000;
       else if (u === 'mo' || u.startsWith('mo')) mult = 30 * 86400000;
       else if (u === 'm' || u.startsWith('min')) mult = 60000;
-      else if (u === 'h' || u.startsWith('hr') || u.startsWith('hour')) mult = 3600000;
       else if (u === 'd' || u.startsWith('day')) mult = 86400000;
       else if (u === 'w' || u.startsWith('wk') || u.startsWith('week')) mult = 7 * 86400000;
       else if (u === 'y' || u.startsWith('yr') || u.startsWith('year')) mult = 365 * 86400000;
@@ -748,39 +751,11 @@ function vidSortMs(v) {
 }
 
 function dedupeAndSortVideos(videos) {
-  const sorted = [...(videos || [])].map((v) => ({
-    ...v,
-    _ms: vidSortMs(v),
-    _official: v.isOfficial || isOfficialChannelClient(v.channel)
-  })).sort((a, b) => {
+  return [...(videos || [])].map((v) => ({ ...v, _ms: vidSortMs(v) })).sort((a, b) => {
     const diff = b._ms - a._ms;
-    if (Math.abs(diff) < 3 * 3600 * 1000 && a._official !== b._official) return a._official ? -1 : 1;
+    if (Math.abs(diff) < 3 * 3600 * 1000 && Boolean(a.isOfficial) !== Boolean(b.isOfficial)) return a.isOfficial ? -1 : 1;
     return diff;
   });
-
-  // Collapse near-duplicate "Full Game Highlights" re-uploads of the exact same game/day, keeping official channel first
-  const seenGameKeys = new Set();
-  const out = [];
-  for (const v of sorted) {
-    const lower = String(v.title || '').toLowerCase();
-    const isFullHl = v.category === 'match' && (lower.includes('full game highlights') || lower.includes('game highlights'));
-    if (isFullHl) {
-      const core = lower
-        .replace(/full game highlights|game highlights|highlights|nba season|nfl|week \d+|202\d/g, ' ')
-        .replace(/[^a-z0-9\s]/g, ' ')
-        .split(/\s+/)
-        .filter((w) => w.length >= 3 && !['the', 'and', 'for', 'with', 'from', 'live'].includes(w))
-        .sort()
-        .slice(0, 5)
-        .join('_');
-      const dayBucket = Math.round(v._ms / (24 * 3600 * 1000));
-      const gKey = `${v.teamKey || ''}_${dayBucket}_${core}`;
-      if (core.length >= 6 && seenGameKeys.has(gKey)) continue;
-      if (core.length >= 6) seenGameKeys.add(gKey);
-    }
-    out.push(v);
-  }
-  return out;
 }
 
 function isVideoPlayableInRegion(v, region) {
@@ -2463,7 +2438,9 @@ function isUsefulClientPayload(key, data) {
   if (key.endsWith('_podcasts')) {
     return ((data.pistonsEpisodes?.length || 0) + (data.teamEpisodes?.length || 0) + (data.nationalMentions?.length || 0)) > 0;
   }
-  if (key.endsWith('_socials')) return Array.isArray(data.reddit) && data.reddit.length > 0;
+  if (key.endsWith('_socials')) {
+    return (Array.isArray(data.reddit) && data.reddit.length > 0) || (Array.isArray(data.beatWire) && data.beatWire.length > 0);
+  }
   if (key === 'hub') return Boolean(data.teams && Object.keys(data.teams).length > 0) && Array.isArray(data.news) && data.news.length > 0;
   if (key.startsWith('hub_')) return Boolean(data.teams && Object.keys(data.teams).length > 0);
   return true;
@@ -2472,12 +2449,18 @@ function isUsefulClientPayload(key, data) {
 function hydrateClientCache() {
   try {
     const now = Date.now();
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k || !k.startsWith(LS_PREFIX)) continue;
+    // Snapshot keys first so removals never skip subsequent indices; also purge obsolete c1–c3 caches
+    const keys = Object.keys(localStorage);
+    for (const k of keys) {
+      if (/^sportshub_c[1-3]_/.test(k)) {
+        localStorage.removeItem(k);
+        continue;
+      }
+      if (!k.startsWith(LS_PREFIX)) continue;
       const raw = localStorage.getItem(k);
       if (!raw) continue;
-      const parsed = JSON.parse(raw);
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch { /* corrupt entry */ }
       const key = k.slice(LS_PREFIX.length);
       if (parsed && parsed.data && (now - (parsed.ts || 0)) < LS_MAX_AGE_MS && isUsefulClientPayload(key, parsed.data)) {
         APP.cache[key] = parsed.data;
@@ -2537,7 +2520,7 @@ function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = 
   return req;
 }
 
-function getPairsFor(team, tab) {
+function getAllPairsFor(team, tab) {
   if (team === 'hub') {
     const hubKey = getHubCacheKey();
     const qs = isCustomLineup() ? `?teams=${encodeURIComponent(APP.myTeams.join(','))}` : '';
@@ -2561,31 +2544,62 @@ function getPairsFor(team, tab) {
   return [[`${team}_overview`, `/api/team/${enc}/overview`]];
 }
 
+// Fetch only the currently visible submode (Highlights vs Podcasts, News vs Socials) so heavy RSS feeds don't block paint
+function getPairsFor(team, tab) {
+  const pairs = getAllPairsFor(team, tab);
+  if (tab === 'media' && pairs.length === 2) {
+    return [APP.ui.mediaMode === 'podcasts' ? pairs[1] : pairs[0]];
+  }
+  if (tab === 'buzz' && pairs.length === 2) {
+    return [APP.ui.buzzMode === 'news' ? pairs[0] : pairs[1]];
+  }
+  return pairs;
+}
+
 function prefetchRoute(team, tab = 'overview') {
-  const pairs = getPairsFor(team, tab);
-  for (const [key, url] of pairs) {
+  for (const [key, url] of getPairsFor(team, tab)) {
     loadEndpoint(key, url, { silent: true });
   }
 }
 
-let idleWarmTimer = null;
+let idleTimers = [];
+function cancelIdlePrefetch() {
+  for (const id of idleTimers) clearTimeout(id);
+  idleTimers = [];
+}
+
 function scheduleIdlePrefetch() {
-  if (idleWarmTimer) clearTimeout(idleWarmTimer);
-  idleWarmTimer = setTimeout(() => {
-    if (document.visibilityState !== 'visible') return;
-    if (APP.team === 'hub') {
-      // Gently warm user's active teams one at a time without bursting the server
-      APP.myTeams.slice(0, 7).forEach((t, idx) => {
-        setTimeout(() => prefetchRoute(t, 'overview'), idx * 900);
-      });
-    } else {
-      // Warm lightweight adjacent tabs gently; heavy media/buzz tabs load on hover or click
-      const tabs = ['games', 'stats', 'markets'].filter((tb) => tb !== APP.tab);
-      tabs.forEach((tb, idx) => {
-        setTimeout(() => prefetchRoute(APP.team, tb), idx * 900);
-      });
+  cancelIdlePrefetch();
+  const team = APP.team;
+  const tab = APP.tab;
+  const runAt = (ms, fn) => {
+    idleTimers.push(setTimeout(() => {
+      if (document.visibilityState !== 'visible' || APP.team !== team || APP.tab !== tab) return;
+      fn();
+    }, ms));
+  };
+
+  if (tab === 'media' || tab === 'buzz') {
+    // Gently warm the sibling submode (e.g. Podcasts after Highlights finishes) without competing with active render
+    const allPairs = getAllPairsFor(team, tab);
+    if (allPairs.length === 2) {
+      const sibling = tab === 'media'
+        ? (APP.ui.mediaMode === 'podcasts' ? allPairs[0] : allPairs[1])
+        : (APP.ui.buzzMode === 'news' ? allPairs[1] : allPairs[0]);
+      runAt(1200, () => loadEndpoint(sibling[0], sibling[1], { silent: true }));
     }
-  }, 600);
+    return;
+  }
+
+  if (team === 'hub') {
+    // Gently warm only top 2 teams (hover/touch prefetch covers all others on demand without saturating the server)
+    APP.myTeams.slice(0, 2).forEach((t, idx) => {
+      runAt(900 + idx * 1200, () => prefetchRoute(t, 'overview'));
+    });
+  } else {
+    const nextTab = tab === 'games' ? 'stats' : 'games';
+    runAt(900, () => prefetchRoute(team, nextTab));
+  }
 }
 
 // ---------- ROUTER & PROGRESSIVE RENDER ----------
@@ -2619,16 +2633,18 @@ function renderCurrent() {
 }
 
 async function fetchForCurrent(force = false) {
+  cancelIdlePrefetch();
   const t = APP.team, tab = APP.tab;
   const pairs = getPairsFor(t, tab);
   const tasks = pairs.map(([key, url]) =>
     loadEndpoint(key, url, { force, silent: false, expectedTeam: t, expectedTab: tab })
   );
   await Promise.allSettled(tasks);
-  scheduleIdlePrefetch();
+  if (APP.team === t && APP.tab === tab) scheduleIdlePrefetch();
 }
 
 function goTeam(team) {
+  cancelIdlePrefetch();
   APP.team = team;
   APP.tab = 'overview';
   const meta = getTeamMeta(team);
@@ -2646,6 +2662,7 @@ function goTeam(team) {
 }
 
 function goTab(tab) {
+  cancelIdlePrefetch();
   APP.tab = tab;
   renderCurrent();
   fetchForCurrent(false);
@@ -2673,10 +2690,10 @@ window.sortPistons = (k) => {
   renderCurrent();
 };
 window.setLionsStat = (c) => { APP.ui.lionsStatCat = c; renderCurrent(); };
-window.setMediaMode = (m) => { APP.ui.mediaMode = m; renderCurrent(); };
+window.setMediaMode = (m) => { APP.ui.mediaMode = m; renderCurrent(); fetchForCurrent(false); };
 window.setVideoCat = (c) => { APP.ui.videoCat = c; renderCurrent(); };
 window.setVideoPlayer = (p) => { APP.ui.videoPlayer = p; renderCurrent(); };
-window.setBuzzMode = (m) => { APP.ui.buzzMode = m; renderCurrent(); };
+window.setBuzzMode = (m) => { APP.ui.buzzMode = m; renderCurrent(); fetchForCurrent(false); };
 window.setRedditCat = (c) => { APP.ui.redditCat = c; renderCurrent(); };
 window.setSearch = (q) => { APP.ui.search = q; renderCurrent(); };
 window.toggleCalc = (k) => { APP.ui.calcSelected.has(k) ? APP.ui.calcSelected.delete(k) : APP.ui.calcSelected.add(k); renderCurrent(); };
