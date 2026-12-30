@@ -836,6 +836,21 @@ function officialHighlightStripHtml(teamKey, isHub) {
   return `<div class="official-hl-strip"><span class="official-hl-label">Official Portals</span>${links.join('')}</div>`;
 }
 
+const CLIENT_TALK_CH_RE = /\b(united stand|stretford paddock|talk of the devils|the athletic|tifo|statman dave|goldbridge|the overlap|cricbuzz|espncricinfo|pistons digest|warriors digest|locked on|woodward sports|pride of detroit|95\.7|knbr|first take|get up|pat mcafee|sports tak|crictracker)\b/i;
+const CLIENT_NON_MATCH_RE = /(\?|\b(matchday\s+live|countdown\s+to\s+kickoff|reaction|fancam|press\s+conference|post[\s-]?match|post[\s-]?game|pre[\s-]?match|pre[\s-]?game|preview|review|tactics|tactical|analysis|breakdown|podcast|debate|discusses|reflects|interview|welcomes|introduce|introduces|player\s+of\s+the\s+match|man\s+of\s+the\s+match|national\s+anthem|anthem|behind\s+the\s+scenes|inside\s+training|locker\s+room|mic'?d\s+up|blind\s+ranking|ranking|auction|draft|trade\s+rum|injury\s+update|back[\s-]to[\s-]back|end\s+the\s+year|best\s+of\s+20\d\d|curse|story\s+of|looks\s+ahead|speaks|says|explains|reacts|arriving\s+at)\b)/i;
+const CLIENT_FULL_MATCH_RE = /\b(full\s+game\s+highlights|extended\s+highlights|game\s+highlights|match\s+highlights|premier\s+league\s+highlights|nba\s+highlights|nfl\s+highlights|ipl\s+highlights|t20i?\s+highlights|odi\s+highlights|test\s+highlights|week\s+\d+\s+highlights|condensed\s+game|all\s+goals|game\s+recap|match\s+recap|mini[\s-]?match)\b/i;
+const CLIENT_MATCHUP_RE = /\b(vs\.?|v\.?|@)\b|\b\d{1,3}\s*[-–]\s*\d{1,3}\b/i;
+
+function strictVideoCatClient(v) {
+  const title = String(v?.title || '');
+  const ch = String(v?.channel || '');
+  if (CLIENT_TALK_CH_RE.test(ch) || CLIENT_NON_MATCH_RE.test(title)) return 'analysis';
+  if (CLIENT_FULL_MATCH_RE.test(title)) return 'match';
+  if (v?.category === 'player') return 'player';
+  if (CLIENT_MATCHUP_RE.test(title) && /\b(highlights?|goals?|recap|summary)\b/i.test(title)) return 'match';
+  return v?.category === 'match' ? 'analysis' : (v?.category || 'analysis');
+}
+
 function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
   const isHub = Boolean(opts.isHub);
   const podCachePrefix = opts.podCachePrefix || teamKey;
@@ -875,7 +890,7 @@ function renderSharedMedia(vidsData, podsData, teamKey, opts = {}) {
   if (mode === 'videos') {
     if (!vidsData) return `<div class="panel">${toolbar}${hubTeamStrip}<div class="skel-msg">Loading latest highlights…</div></div>`;
     const activeReg = getEffectiveWatchRegion();
-    const baseMatched = (vidsData.videos || []).filter((v) => {
+    const baseMatched = (vidsData.videos || []).map((v) => ({ ...v, category: strictVideoCatClient(v) })).filter((v) => {
       if (isHub && hubTeamFilter !== 'all' && v.teamKey !== hubTeamFilter) return false;
       if (APP.ui.videoCat !== 'all' && v.category !== APP.ui.videoCat) return false;
       if (!isHub && APP.ui.videoPlayer && !`${v.title} ${(v.players || []).join(' ')}`.toLowerCase().includes(APP.ui.videoPlayer.toLowerCase().split(' ').pop())) return false;
@@ -2363,7 +2378,7 @@ document.getElementById('audioClose').addEventListener('click', () => { audioEl.
 // ---------- CLIENT SWR CACHE, PROGRESSIVE LOADER & PREFETCH ENGINE ----------
 const CLIENT_TTL_MS = 60 * 1000;
 const LS_MAX_AGE_MS = 30 * 60 * 1000;
-const LS_PREFIX = 'sportshub_c3_';
+const LS_PREFIX = 'sportshub_c4_';
 const cacheTimes = {};
 const clientInflight = new Map();
 
