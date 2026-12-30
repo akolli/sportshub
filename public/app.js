@@ -318,6 +318,7 @@ window.setWatchRegion = (pref) => {
   renderCurrent();
   const modal = document.getElementById('teamsModal');
   if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
+  trackEvent('region_switch', { region: getEffectiveWatchRegion() });
 };
 
 window.toggleWatchRegionQuick = () => {
@@ -418,6 +419,57 @@ function getIndiaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId
   };
 }
 
+const VISITOR_ID_KEY = 'sportshub_vid_v1';
+function getOrCreateVisitorId() {
+  try {
+    let id = localStorage.getItem(VISITOR_ID_KEY);
+    if (id && /^[a-zA-Z0-9_-]{8,48}$/.test(id)) return id;
+    const rand = (window.crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 20);
+    id = `v_${rand}`;
+    localStorage.setItem(VISITOR_ID_KEY, id);
+    return id;
+  } catch {
+    return 'v_anon_session';
+  }
+}
+
+function detectDeviceKind() {
+  const w = window.innerWidth || 0;
+  const h = window.innerHeight || 0;
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  if (window.matchMedia && (window.matchMedia('(horizontal-viewport-segments: 2)').matches || window.matchMedia('(device-posture: folded)').matches)) {
+    return 'foldable';
+  }
+  if (isTouch && w >= 680 && w <= 960 && h >= 560 && h <= 820) return 'foldable';
+  if (w < 680) return 'mobile';
+  if (isTouch && w < 1100) return 'tablet';
+  return 'desktop';
+}
+
+function trackEvent(type, extra = {}) {
+  try {
+    const payload = {
+      visitorId: getOrCreateVisitorId(),
+      type,
+      region: getEffectiveWatchRegion(),
+      device: detectDeviceKind(),
+      isPwa: Boolean(window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone),
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      ...extra
+    };
+    const body = JSON.stringify(payload);
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/api/analytics/event', new Blob([body], { type: 'application/json' }));
+    } else {
+      fetch('/api/analytics/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+    }
+  } catch { /* never block UI */ }
+}
+
+window.trackWatchClick = (appLabel, teamKey = '') => {
+  trackEvent('watch_click', { appLabel, team: teamKey || APP.team });
+};
+
 function getWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
   if (getEffectiveWatchRegion() === 'IN') {
     return getIndiaWatchInfo(broadcastRaw, teamKey, competition, matchId);
@@ -429,7 +481,9 @@ function watchPillHtml(broadcastRaw, teamKey = '', competition = '', matchId = '
   const info = getWatchInfo(broadcastRaw, teamKey, competition, matchId);
   if (!info) return '';
   const targetAttr = info.isApp ? '' : ' target="_blank" rel="noopener"';
-  return `<a class="watch-pill" href="${esc(info.url)}"${targetAttr} onclick="event.stopPropagation()" title="Open in ${esc(info.label)} (${esc(getEffectiveWatchRegion())})">▶ ${esc(info.label)} ↗</a>`;
+  const safeLbl = esc(info.label).replace(/'/g, '&#39;');
+  const safeTk = esc(teamKey || '').replace(/'/g, '&#39;');
+  return `<a class="watch-pill" href="${esc(info.url)}"${targetAttr} onclick="event.stopPropagation();trackWatchClick('${safeLbl}','${safeTk}')" title="Open in ${esc(info.label)} (${esc(getEffectiveWatchRegion())})">▶ ${esc(info.label)} ↗</a>`;
 }
 window.watchPillHtml = watchPillHtml;
 function injuryTagClass(status) {
@@ -1870,8 +1924,18 @@ function openVideo(videoId, titleText) {
 
 // ---------- AUDIO PLAYER ----------
 const audioEl = document.getElementById('audioEl');
-const speeds = [1, 1.25, 1.5, 2];
-let spIdx = 0;
+const POD_SPEED_KEY = 'sportshub_pod_speed_v1';
+const ALLOWED_POD_SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+let podSpeed = (() => {
+  try {
+    const saved = Number(localStorage.getItem(POD_SPEED_KEY));
+    if (ALLOWED_POD_SPEEDS.includes(saved)) return saved;
+  } catch { /* ignore */ }
+  return 1;
+})();
+const audioSpeedEl = document.getElementById('audioSpeed');
+if (audioSpeedEl) audioSpeedEl.value = String(podSpeed);
+audioEl.playbackRate = podSpeed;
 
 function playPod(teamKey, kind, idx, seekSec = 0) {
   const data = APP.cache[`${teamKey}_podcasts`];
@@ -1883,12 +1947,25 @@ function playPod(teamKey, kind, idx, seekSec = 0) {
   document.getElementById('audioArt').src = ep.artwork || '';
   document.getElementById('audioShow').textContent = ep.showName + (seekSec > 0 ? ` · ${fmtSec(seekSec)}` : '');
   document.getElementById('audioTitle').textContent = ep.title;
-  const go = () => { if (seekSec > 0) audioEl.currentTime = seekSec; audioEl.play().catch(() => {}); };
-  if (audioEl.src !== ep.audioUrl) { audioEl.src = ep.audioUrl; audioEl.addEventListener('loadedmetadata', go, { once: true }); audioEl.load(); }
-  else go();
+  const go = () => {
+    audioEl.playbackRate = podSpeed;
+    if (seekSec > 0) audioEl.currentTime = seekSec;
+    audioEl.play().catch(() => {});
+  };
+  if (audioEl.src !== ep.audioUrl) {
+    audioEl.src = ep.audioUrl;
+    audioEl.addEventListener('loadedmetadata', go, { once: true });
+    audioEl.load();
+  } else {
+    go();
+  }
+  trackEvent('podcast_play', { team: teamKey });
 }
 
-audioEl.addEventListener('play', () => { document.getElementById('audioPlayPause').textContent = '⏸'; });
+audioEl.addEventListener('play', () => {
+  audioEl.playbackRate = podSpeed;
+  document.getElementById('audioPlayPause').textContent = '⏸';
+});
 audioEl.addEventListener('pause', () => { document.getElementById('audioPlayPause').textContent = '▶'; });
 audioEl.addEventListener('timeupdate', () => {
   document.getElementById('audioCur').textContent = fmtSec(audioEl.currentTime);
@@ -1897,8 +1974,15 @@ audioEl.addEventListener('timeupdate', () => {
 });
 document.getElementById('audioPlayPause').addEventListener('click', () => audioEl.paused ? audioEl.play().catch(() => {}) : audioEl.pause());
 document.getElementById('audioBack15').addEventListener('click', () => { audioEl.currentTime = Math.max(0, audioEl.currentTime - 15); });
-document.getElementById('audioFwd30').addEventListener('click', () => { audioEl.currentTime = Math.min(audioEl.duration || 99999, audioEl.currentTime + 30); });
-document.getElementById('audioSpeed').addEventListener('click', () => { spIdx = (spIdx + 1) % speeds.length; audioEl.playbackRate = speeds[spIdx]; document.getElementById('audioSpeed').textContent = `${speeds[spIdx]}x`; });
+document.getElementById('audioFwd15').addEventListener('click', () => { audioEl.currentTime = Math.min(audioEl.duration || 99999, audioEl.currentTime + 15); });
+if (audioSpeedEl) {
+  audioSpeedEl.addEventListener('change', () => {
+    const next = Number(audioSpeedEl.value);
+    podSpeed = ALLOWED_POD_SPEEDS.includes(next) ? next : 1;
+    audioEl.playbackRate = podSpeed;
+    try { localStorage.setItem(POD_SPEED_KEY, String(podSpeed)); } catch { /* ignore */ }
+  });
+}
 document.getElementById('audioSeek').addEventListener('input', (e) => { if (audioEl.duration) audioEl.currentTime = (Number(e.target.value) / 1000) * audioEl.duration; });
 document.getElementById('audioClose').addEventListener('click', () => { audioEl.pause(); document.getElementById('audioDock').classList.add('hidden'); });
 
@@ -2169,12 +2253,14 @@ function goTeam(team) {
   APP.ui.search = '';
   renderCurrent();
   fetchForCurrent(false);
+  trackEvent('view', { team: APP.team, tab: APP.tab });
 }
 
 function goTab(tab) {
   APP.tab = tab;
   renderCurrent();
   fetchForCurrent(false);
+  trackEvent('view', { team: APP.team, tab: APP.tab });
 }
 
 // Global handlers
@@ -2349,6 +2435,7 @@ window.applyMyTeams = () => {
   }
   renderCurrent();
   fetchForCurrent(false);
+  trackEvent('teams_save', { teams: APP.myTeams });
 };
 
 // ---------- 2x2 ANDROID WIDGET STUDIO ----------
@@ -2573,6 +2660,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   renderCurrent();
   fetchForCurrent(false);
+  trackEvent('session', { teams: APP.myTeams, team: APP.team, tab: APP.tab });
+  trackEvent('view', { team: APP.team, tab: APP.tab });
   // Warm catalog in background after first paint so "+ My Teams" opens instantaneously
   setTimeout(() => ensureCatalog(), 1500);
   setInterval(updateSyncText, 15000);

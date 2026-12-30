@@ -6,13 +6,13 @@
   <title>SportsHub — Pistons, Warriors, Lions, 49ers, Man Utd, India &amp; SRH</title>
   <meta name="description" content="Minimalist live sports hub for Detroit Pistons, Golden State Warriors, Detroit Lions, San Francisco 49ers, Manchester United, India Men's Cricket, and Sunrisers Hyderabad." />
   <meta name="theme-color" content="#090a0d" />
-  <link rel="manifest" href="/manifest.json?v=28" />
-  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=28" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=28" />
+  <link rel="manifest" href="/manifest.json?v=29" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=29" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=29" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/styles.css?v=28" />
+  <link rel="stylesheet" href="/styles.css?v=29" />
 </head>
 <body>
   <header class="header">
@@ -39,8 +39,8 @@
         <button class="quiet-btn region-btn" id="watchRegionBtn" title="Watch links country — tap to switch between US and India (great for VPN)">🇺🇸 US</button>
         <button class="quiet-btn teams-pick-btn" id="myTeamsBtn" title="Pick your own teams across NBA, NFL, Soccer & Cricket">+<span class="hide-xxs"> My</span> Teams</button>
         <button class="quiet-btn hidden" id="installAppBtn" title="Install SportsHub on your phone">Install</button>
-        <a class="quiet-btn" href="/guide" title="App walkthrough & open-source customization guide">Guide</a>
-        <button class="quiet-btn" id="widgetModalBtn" title="Android 2×2 Home Screen Widget"><span class="hide-xs">2×2 </span>Widget</button>
+        <a class="quiet-btn hidden" href="/guide" title="App walkthrough & open-source customization guide">Guide</a>
+        <button class="quiet-btn hidden" id="widgetModalBtn" title="Android 2×2 Home Screen Widget"><span class="hide-xs">2×2 </span>Widget</button>
         <button class="icon-btn" id="refreshBtn" aria-label="Refresh data" title="Refresh live data">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
         </button>
@@ -62,6 +62,12 @@
   </header>
 
   <main class="container" id="appRoot"></main>
+
+  <footer class="app-footer">
+    <span>SportsHub</span>
+    <span>·</span>
+    <a href="/guide">Guide</a>
+  </footer>
 
   <!-- Minimalist Box Score / Match Modal -->
   <div class="modal-backdrop hidden" id="boxModal" role="dialog" aria-modal="true">
@@ -116,10 +122,16 @@
         <div id="audioTitle" class="audio-title"></div>
       </div>
       <div class="audio-ctrls">
-        <button class="quiet-btn" id="audioBack15">-15s</button>
+        <button class="quiet-btn" id="audioBack15" aria-label="Rewind 15 seconds">-15s</button>
         <button class="play-btn" id="audioPlayPause" aria-label="Play or pause">▶</button>
-        <button class="quiet-btn" id="audioFwd30">+30s</button>
-        <button class="quiet-btn" id="audioSpeed">1x</button>
+        <button class="quiet-btn" id="audioFwd15" aria-label="Forward 15 seconds">+15s</button>
+        <select class="audio-speed-select" id="audioSpeed" aria-label="Playback speed" title="Playback speed">
+          <option value="1">1x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="1.75">1.75x</option>
+          <option value="2">2x</option>
+        </select>
       </div>
       <div class="audio-scrub">
         <span id="audioCur" class="mono">0:00</span>
@@ -131,7 +143,7 @@
     <audio id="audioEl" preload="metadata"></audio>
   </div>
 
-  <script src="/app.js?v=28"></script>
-  <script src="/teams.js?v=28"></script>
+  <script src="/app.js?v=29"></script>
+  <script src="/teams.js?v=29"></script>
 </body>
 </html>

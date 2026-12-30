@@ -1,10 +1,11 @@
 rules_version = '2';
 
-// Assumed Data Model (Server-Owned Collections — Pistons Corner):
+// Assumed Data Model (Server-Owned Collections — SportsHub):
 // All collections are written and read exclusively by the Express backend using
 // firebase-admin/firestore. The browser client never connects to Firestore
-// directly and consumes only read-only backend REST endpoints (/api/*).
-// No user accounts, login, or PII are stored in this database.
+// directly and consumes only backend REST endpoints (/api/*), with owner-only
+// analytics endpoints verified server-side via Firebase Auth Google Sign-In
+// ID tokens (admin.auth().verifyIdToken) restricted to the owner email.
 //
 // 1. Collection /oddsHistory/{gameId}
 //    Fields: gameId (string <= 64), matchup (string <= 120), gameDate (string <= 64),
@@ -20,13 +21,25 @@ rules_version = '2';
 // 4. Collection /capAssets/{docId}
 //    Fields: season (string <= 20), sourceNote (string <= 200), thresholds (map),
 //    payroll (list <= 30), draftPicks (list <= 20), updatedAt (string <= 64).
+// 5. Collection /analyticsVisitors/{visitorId}
+//    Fields: visitorId (string <= 48), alias (string <= 40), ignored (bool),
+//    firstSeen (string <= 64), lastSeen (string <= 64), visits (int), pageViews (int),
+//    watchClicks (int), podcastPlays (int), device (string <= 20), isPwa (bool),
+//    region (string <= 8), tz (string <= 48), teams (list <= 12), topTeams (map),
+//    topTabs (map), topApps (map), activeDays (list <= 60), updatedAt (string <= 64).
+// 6. Collection /analyticsDaily/{dayKey}
+//    Fields: date (string <= 16), visits (int), pageViews (int), watchClicks (int),
+//    podcastPlays (int), uniqueVisitors (list <= 500), regions (map), teams (map),
+//    tabs (map), apps (map), updatedAt (string <= 64).
 //
 // Access Matrix (Direct Client SDK Access):
-// - /oddsHistory/{gameId}:     get/list/create/update/delete -> NONE (server Admin SDK only)
-// - /futuresHistory/{marketId}: get/list/create/update/delete -> NONE (server Admin SDK only)
-// - /feedSnapshots/{section}:   get/list/create/update/delete -> NONE (server Admin SDK only)
-// - /capAssets/{docId}:         get/list/create/update/delete -> NONE (server Admin SDK only)
-// - /{document=**}:             get/list/create/update/delete -> NONE (default deny)
+// - /oddsHistory/{gameId}:          get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /futuresHistory/{marketId}:     get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /feedSnapshots/{section}:       get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /capAssets/{docId}:             get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /analyticsVisitors/{visitorId}: get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /analyticsDaily/{dayKey}:       get/list/create/update/delete -> NONE (server Admin SDK only)
+// - /{document=**}:                 get/list/create/update/delete -> NONE (default deny)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -43,6 +56,14 @@ service cloud.firestore {
     }
 
     match /capAssets/{docId} {
+      allow read, write: if false;
+    }
+
+    match /analyticsVisitors/{visitorId} {
+      allow read, write: if false;
+    }
+
+    match /analyticsDaily/{dayKey} {
       allow read, write: if false;
     }
 

@@ -69,8 +69,16 @@ const {
   buildWidgetEntryForDynamicTeam
 } = require('./lib/dynamicTeams');
 
-// Top-Level All-Teams Hub
+// Top-Level All-Teams Hub, Video Quality & First-Party Analytics
 const { fetchManUtdSummary, fetchIndiaCricketSummary, fetchSrhSummary, buildUnifiedHub } = require('./lib/hub');
+const { curateHubVideos } = require('./lib/videoQuality');
+const {
+  getPublicAuthConfig,
+  verifyOwnerRequest,
+  recordAnalyticsEvent,
+  updateVisitorMeta,
+  getAnalyticsSummary
+} = require('./lib/analytics');
 
 async function withBeatWire(teamKey, fetcher) {
   const base = await fetcher();
@@ -80,16 +88,16 @@ async function withBeatWire(teamKey, fetcher) {
 
 const app = express();
 app.use(compression());
-app.use(express.json());
+app.use(express.json({ limit: '32kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '10m' }));
 
 const cache = new Map();
 const inflight = new Map();
 const COLD_SNAPSHOT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
-// Add lightweight HTTP caching for non-forced API GETs so repeat tab switches are 0ms
+// Add lightweight HTTP caching for non-forced public API GETs so repeat tab switches are 0ms
 app.use('/api', (req, res, next) => {
-  if (req.method === 'GET' && req.query.refresh !== '1') {
+  if (req.method === 'GET' && req.query.refresh !== '1' && !req.path.startsWith('/analytics') && req.path !== '/auth-config') {
     res.set('Cache-Control', 'public, max-age=20, stale-while-revalidate=120');
   } else {
     res.set('Cache-Control', 'no-store');
@@ -670,22 +678,12 @@ app.get('/api/hub/videos', async (req, res) => {
           ...v,
           teamKey: p.key,
           teamLabel: CURATED_SHORT_NAMES[p.key] || p.name,
-          isOfficial: isOfficialVideoChannel(v.channel),
-          _sortMs: parseRelVideoMs(v)
+          isOfficial: typeof v.isOfficial === 'boolean' ? v.isOfficial : isOfficialVideoChannel(v.channel)
         });
       }
     }
 
-    // Sort newest-first, prioritizing official league/team channels on near-ties
-    merged.sort((a, b) => {
-      const diff = b._sortMs - a._sortMs;
-      if (Math.abs(diff) < 3 * 3600 * 1000 && a.isOfficial !== b.isOfficial) {
-        return a.isOfficial ? -1 : 1;
-      }
-      return diff;
-    });
-
-    const out = merged.slice(0, 72).map(({ _sortMs, ...rest }) => rest);
+    const out = curateHubVideos(merged, 72);
     res.json({ teamKeys: keys, videos: out, updatedAt: new Date().toISOString() });
   } catch (err) {
     res.status(502).json({ error: 'Failed to load combined videos.', detail: err.message });
@@ -1277,6 +1275,55 @@ app.get('/api/cricket/scorecard/:matchId', async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
+});
+
+// ================= FIRST-PARTY ANALYTICS & OWNER DASHBOARD =================
+app.get('/api/auth-config', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    res.json(getPublicAuthConfig());
+  } catch (err) {
+    res.status(500).json({ error: 'Firebase Web config unavailable.' });
+  }
+});
+
+app.post('/api/analytics/event', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const out = await recordAnalyticsEvent(req.body || {});
+    res.status(out.accepted ? 202 : 400).json(out);
+  } catch (err) {
+    res.status(500).json({ accepted: false });
+  }
+});
+
+app.get('/api/analytics/summary', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await verifyOwnerRequest(req);
+    const days = Number(req.query.days) || 14;
+    const excludeIgnored = req.query.excludeIgnored === '1';
+    const summary = await getAnalyticsSummary(days, excludeIgnored);
+    res.json(summary);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message || 'Analytics unavailable.' });
+  }
+});
+
+app.post('/api/analytics/visitor/:visitorId', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await verifyOwnerRequest(req);
+    const out = await updateVisitorMeta(req.params.visitorId, req.body || {});
+    res.json(out);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message || 'Update failed.' });
+  }
+});
+
+app.get('/analytics', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'public', 'analytics.html'));
 });
 
 app.get('/widget', (_req, res) => {
