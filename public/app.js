@@ -4,6 +4,34 @@ const DEFAULT_TEAMS = ['pistons', 'warriors', 'lions', 'niners', 'manutd', 'indi
 const CURATED_SET = new Set(DEFAULT_TEAMS);
 const MY_TEAMS_KEY = 'sportshub_my_teams_v1';
 const CATALOG_LS_KEY = 'sportshub_catalog_v1';
+const WATCH_REGION_KEY = 'sportshub_watch_region_v1';
+
+function detectViewerRegion() {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (/^Asia\/(Kolkata|Calcutta)$/i.test(tz)) return 'IN';
+    const langs = (Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language || '']);
+    if (langs.some((l) => /(?:^|[-_])IN$/i.test(String(l || '').trim()))) return 'IN';
+  } catch { /* ignore */ }
+  return 'US';
+}
+
+function loadWatchRegionPref() {
+  try {
+    const qp = (new URLSearchParams(location.search).get('region') || '').trim().toUpperCase();
+    if (qp === 'IN' || qp === 'US') {
+      localStorage.setItem(WATCH_REGION_KEY, qp);
+      return qp;
+    }
+    if (qp === 'AUTO') {
+      localStorage.setItem(WATCH_REGION_KEY, 'auto');
+      return 'auto';
+    }
+    const saved = (localStorage.getItem(WATCH_REGION_KEY) || '').trim();
+    if (saved === 'IN' || saved === 'US' || saved === 'auto') return saved;
+  } catch { /* ignore */ }
+  return 'auto';
+}
 
 function loadSavedTeams() {
   try {
@@ -28,6 +56,7 @@ const APP = {
   team: 'hub', // hub | any curated or catalog team key
   tab: 'overview', // overview | games | standings | markets | stats | media | buzz | cap
   myTeams: loadSavedTeams(),
+  watchRegionPref: loadWatchRegionPref(), // auto | US | IN
   catalog: null,
   catalogByKey: {},
   pistonsAccent: localStorage.getItem('pc_accent') || 'pistons-teal',
@@ -265,11 +294,142 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   }
   return raw ? { label: raw, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID } : null;
 }
+function getEffectiveWatchRegion() {
+  return APP.watchRegionPref === 'auto' ? detectViewerRegion() : APP.watchRegionPref;
+}
+
+function syncWatchRegionBtn() {
+  const btn = document.getElementById('watchRegionBtn');
+  if (!btn) return;
+  const eff = getEffectiveWatchRegion();
+  const isIn = eff === 'IN';
+  btn.textContent = isIn ? '🇮🇳 IN' : '🇺🇸 US';
+  btn.classList.toggle('region-in', isIn);
+  const modeLabel = APP.watchRegionPref === 'auto' ? `Auto (${eff})` : `Manual (${eff})`;
+  btn.title = `Watch links: ${modeLabel} — tap to switch to ${isIn ? 'US' : 'India'} apps (great for VPN)`;
+  btn.setAttribute('aria-label', `Watch links region ${eff}. Click to switch to ${isIn ? 'US' : 'India'}`);
+}
+
+window.setWatchRegion = (pref) => {
+  const val = pref === 'IN' || pref === 'US' ? pref : 'auto';
+  APP.watchRegionPref = val;
+  try { localStorage.setItem(WATCH_REGION_KEY, val); } catch { /* ignore */ }
+  syncWatchRegionBtn();
+  renderCurrent();
+  const modal = document.getElementById('teamsModal');
+  if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
+};
+
+window.toggleWatchRegionQuick = () => {
+  const next = getEffectiveWatchRegion() === 'IN' ? 'US' : 'IN';
+  window.setWatchRegion(next);
+};
+
+function getIndiaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
+  const list = Array.isArray(broadcastRaw) ? broadcastRaw : [broadcastRaw];
+  const raw = list.filter(Boolean).join(' / ').trim();
+  const s = raw.toLowerCase();
+  const comp = String(competition || '').toLowerCase();
+  const ctx = `${comp} ${s}`;
+  const meta = getTeamMeta(teamKey);
+  const sport = meta?.sport || '';
+
+  // Cricket (India): SonyLIV for Eng/NZ/SL away tours & Asia Cup; JioHotstar for IPL, ICC & India home
+  if (sport === 'cricket' || teamKey === 'india' || teamKey === 'srh' || s.includes('cricbuzz') || s.includes('willow')) {
+    if (/(tour of (england|new zealand|sri lanka)|in (england|new zealand|sri lanka)|asia cup|sonyliv|sony sports)/i.test(ctx)) {
+      return {
+        label: 'SonyLIV',
+        url: toAndroidIntent('https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv'),
+        isApp: IS_ANDROID
+      };
+    }
+    return {
+      label: 'JioHotstar',
+      url: toAndroidIntent('https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // MLS: global on Apple TV
+  if (s.includes('apple tv') || comp.includes('mls') || meta?.league === 'usa.1') {
+    return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
+  }
+
+  // Soccer (India)
+  if (sport === 'soccer' || teamKey === 'manutd') {
+    if (comp.includes('la liga') || comp.includes('laliga') || comp.includes('copa del rey') || comp.includes('carabao') || comp.includes('efl cup') || comp.includes('ligue 1') || meta?.league === 'esp.1' || meta?.league === 'fra.1') {
+      return {
+        label: 'FanCode',
+        url: toAndroidIntent('https://www.fancode.com/football', 'com.dream11sportsguru'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (comp.includes('champions') || comp.includes('europa') || comp.includes('conference') || comp.includes('ucl') || comp.includes('bundesliga') || comp.includes('fa cup') || meta?.league === 'ger.1') {
+      return {
+        label: 'SonyLIV',
+        url: toAndroidIntent('https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (comp.includes('serie a') || meta?.league === 'ita.1') {
+      return {
+        label: 'DAZN',
+        url: toAndroidIntent('https://www.dazn.com/en-IN/home', 'com.dazn'),
+        isApp: IS_ANDROID
+      };
+    }
+    // Premier League default (Man Utd & EPL)
+    return {
+      label: 'JioHotstar',
+      url: toAndroidIntent('https://www.hotstar.com/in/sports/football', 'in.startv.hotstar'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // NBA (India): Prime Video marquee/League Pass or NBA App League Pass
+  if (sport === 'nba' || comp.includes('nba')) {
+    if (s.includes('prime') || s.includes('amazon')) {
+      return {
+        label: 'Prime Video',
+        url: toAndroidIntent('https://www.primevideo.com/sports', 'com.amazon.avod.thirdpartyclient'),
+        isApp: IS_ANDROID
+      };
+    }
+    return {
+      label: 'NBA App',
+      url: toAndroidIntent('https://www.nba.com/games', 'com.nbaimd.gametime.nba2011'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // NFL (India): NFL Game Pass on DAZN
+  if (sport === 'nfl' || teamKey === 'lions' || teamKey === 'niners' || comp.includes('nfl')) {
+    return {
+      label: 'DAZN',
+      url: toAndroidIntent('https://www.dazn.com/en-IN/l/nfl-game-pass', 'com.dazn'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  return {
+    label: 'JioHotstar',
+    url: toAndroidIntent('https://www.hotstar.com/in/sports', 'in.startv.hotstar'),
+    isApp: IS_ANDROID
+  };
+}
+
+function getWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
+  if (getEffectiveWatchRegion() === 'IN') {
+    return getIndiaWatchInfo(broadcastRaw, teamKey, competition, matchId);
+  }
+  return getUsWatchInfo(broadcastRaw, teamKey, competition, matchId);
+}
+
 function watchPillHtml(broadcastRaw, teamKey = '', competition = '', matchId = '') {
-  const info = getUsWatchInfo(broadcastRaw, teamKey, competition, matchId);
+  const info = getWatchInfo(broadcastRaw, teamKey, competition, matchId);
   if (!info) return '';
   const targetAttr = info.isApp ? '' : ' target="_blank" rel="noopener"';
-  return `<a class="watch-pill" href="${esc(info.url)}"${targetAttr} onclick="event.stopPropagation()" title="Open in ${esc(info.label)}">▶ ${esc(info.label)} ↗</a>`;
+  return `<a class="watch-pill" href="${esc(info.url)}"${targetAttr} onclick="event.stopPropagation()" title="Open in ${esc(info.label)} (${esc(getEffectiveWatchRegion())})">▶ ${esc(info.label)} ↗</a>`;
 }
 window.watchPillHtml = watchPillHtml;
 function injuryTagClass(status) {
@@ -358,6 +518,7 @@ function hexToSoftRgba(hex, alpha = 0.14) {
 
 function syncHeader() {
   renderTeamSwitchPills();
+  syncWatchRegionBtn();
   const m = getTeamMeta(APP.team);
   document.getElementById('brandName').textContent = m.name || 'SportsHub';
   const logo = document.getElementById('brandLogo');
@@ -1003,7 +1164,7 @@ function renderHub() {
           <div class="row-main">
             <div class="row-title">${esc(ev.title)}</div>
             <div class="row-sub">${esc(ev.teamName)}${ev.sub ? ` · ${esc(ev.sub)}` : ''}</div>
-            <div style="margin-top:6px;">${watchPillHtml(ev.broadcast, ev.teamKey, ev.competition || ev.sport, ev.gameId)}</div>
+            <div style="margin-top:6px;">${watchPillHtml(ev.broadcast, ev.teamKey, ev.competition || ev.sub || ev.sport, ev.gameId)}</div>
           </div>
           <div style="text-align:right;flex-shrink:0;">
             ${ev.isLive ? '<span class="tag tag-live">LIVE</span>' : `<div class="mono accent" style="font-size:0.78rem;" data-tipoff="${esc(ev.date)}"></div><div class="dim" style="font-size:0.7rem;">${esc(fmtShort(ev.date))}</div>`}
@@ -2095,9 +2256,23 @@ function renderTeamsModal() {
   }).join('') || `<div class="empty" style="grid-column:1/-1;">No teams match "${esc(APP.ui.pickerQuery)}".</div>`;
 
   const shareUrl = `${location.origin}/?teams=${encodeURIComponent(draft.join(','))}`;
+  const detectedReg = detectViewerRegion();
+  const regPref = APP.watchRegionPref;
 
   body.innerHTML = `
     <div>
+      <div class="picker-region-row">
+        <div class="picker-region-meta">
+          <span class="picker-region-title">Watch Links Country</span>
+          <span class="picker-region-hint">Auto detects ${detectedReg === 'IN' ? 'India' : 'US'} · override anytime for VPN</span>
+        </div>
+        <div class="seg-bar" role="group" aria-label="Watch links region">
+          <button class="seg-btn ${regPref === 'auto' ? 'active' : ''}" onclick="setWatchRegion('auto')">Auto (${detectedReg})</button>
+          <button class="seg-btn ${regPref === 'US' ? 'active' : ''}" onclick="setWatchRegion('US')">🇺🇸 US</button>
+          <button class="seg-btn ${regPref === 'IN' ? 'active' : ''}" onclick="setWatchRegion('IN')">🇮🇳 India</button>
+        </div>
+      </div>
+
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
         <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;">Your Teams (${draft.length} / 12 max)</div>
         <button class="quiet-btn" onclick="resetMyTeams()">Reset Defaults</button>
@@ -2318,6 +2493,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   document.getElementById('brandHome').addEventListener('click', () => goTeam('hub'));
+  document.getElementById('watchRegionBtn')?.addEventListener('click', toggleWatchRegionQuick);
   document.getElementById('myTeamsBtn')?.addEventListener('click', openTeamsModal);
   document.getElementById('widgetModalBtn')?.addEventListener('click', openWidgetStudio);
   document.getElementById('installAppBtn')?.addEventListener('click', async () => {
