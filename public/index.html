@@ -6,14 +6,28 @@
   <title>SportsHub — Pistons, Warriors, Lions, 49ers, Man Utd, India &amp; SRH</title>
   <meta name="description" content="Minimalist live sports hub for Detroit Pistons, Golden State Warriors, Detroit Lions, San Francisco 49ers, Manchester United, India Men's Cricket, and Sunrisers Hyderabad." />
   <meta name="theme-color" content="#090a0d" />
-  <link rel="manifest" href="/manifest.json?v=39" />
-  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=39" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=39" />
+  <link rel="manifest" href="/manifest.json?v=40" />
+  <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=40" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=40" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="/styles.css?v=39" />
+  <link rel="stylesheet" href="/styles.css?v=40" />
+  <script>
+    (function(){try{
+      var sp=new URLSearchParams(location.search);
+      if(sp.get('team'))return;
+      var def=['pistons','warriors','lions','niners','manutd','india','srh'];
+      var teams=def;
+      var qp=sp.get('teams');
+      if(qp){var f=qp.toLowerCase().split(',').map(function(s){return s.trim();}).filter(Boolean).slice(0,12);if(f.length)teams=f;}
+      else{var raw=localStorage.getItem('sportshub_my_teams_v1');if(raw){var p=JSON.parse(raw);if(Array.isArray(p)&&p.length)teams=p.slice(0,12);}}
+      var custom=teams.length!==def.length||teams.some(function(k,i){return k!==def[i];});
+      var url='/api/hub'+(custom?'?teams='+encodeURIComponent(teams.join(',')):'');
+      window.__bootFetch={url:url,promise:fetch(url).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;})};
+    }catch(e){}})();
+  </script>
 </head>
 <body>
   <header class="header">
@@ -37,7 +51,7 @@
       <div class="header-meta">
         <span class="live-status" id="liveStatus"><i class="dot"></i><span id="freshnessText">Live</span></span>
         <button class="quiet-btn hidden" id="accentToggle" title="Switch team accent"></button>
-        <button class="quiet-btn region-btn" id="watchRegionBtn" title="Watch settings — choose country & US TV provider">🇺🇸 US</button>
+        <button class="quiet-btn region-btn" id="watchRegionBtn" title="Watch settings — choose country &amp; US TV provider"><svg class="tv-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg><span id="watchRegionLabel">🇺🇸 US</span></button>
         <button class="quiet-btn teams-pick-btn" id="myTeamsBtn" title="Pick your own teams across NBA, NFL, Soccer & Cricket">+<span class="hide-xxs"> My</span> Teams</button>
         <button class="quiet-btn hidden" id="installAppBtn" title="Install SportsHub on your phone">Install</button>
         <a class="quiet-btn hidden" href="/guide" title="App walkthrough & open-source customization guide">Guide</a>
@@ -158,7 +172,7 @@
     <audio id="audioEl" preload="metadata"></audio>
   </div>
 
-  <script src="/app.js?v=39"></script>
-  <script src="/teams.js?v=39"></script>
+  <script src="/app.js?v=40"></script>
+  <script src="/teams.js?v=40"></script>
 </body>
 </html>

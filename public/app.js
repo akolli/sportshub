@@ -383,7 +383,9 @@ function syncWatchRegionBtn() {
   const eff = getEffectiveWatchRegion();
   const meta = REGION_META[eff] || REGION_META.US;
   const tvProv = eff === 'US' ? US_TV_PROVIDERS[APP.tvProviderPref] : null;
-  btn.textContent = meta.label;
+  const lblEl = document.getElementById('watchRegionLabel');
+  if (lblEl) lblEl.textContent = meta.label;
+  else btn.textContent = meta.label;
   btn.classList.toggle('region-in', eff === 'IN');
   btn.classList.toggle('region-ca', eff === 'CA');
   btn.classList.toggle('region-tv', Boolean(tvProv));
@@ -2628,7 +2630,7 @@ document.getElementById('audioClose').addEventListener('click', () => { audioEl.
 
 // ---------- CLIENT SWR CACHE, PROGRESSIVE LOADER & PREFETCH ENGINE ----------
 const CLIENT_TTL_MS = 60 * 1000;
-const LS_MAX_AGE_MS = 30 * 60 * 1000;
+const LS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const LS_PREFIX = 'sportshub_c4_';
 const cacheTimes = {};
 const clientInflight = new Map();
@@ -2775,7 +2777,13 @@ function loadEndpoint(key, url, { force = false, silent = false, expectedTeam = 
     return existing;
   }
 
-  const req = apiGet(url, force).then((data) => {
+  const boot = (!force && window.__bootFetch && window.__bootFetch.url === url) ? window.__bootFetch : null;
+  if (boot) window.__bootFetch = null;
+  const fetchPromise = boot
+    ? boot.promise.then((d) => (d !== null ? d : apiGet(url, false)))
+    : apiGet(url, force);
+
+  const req = fetchPromise.then((data) => {
     if (isUsefulClientPayload(key, data) || !APP.cache[key]) {
       APP.cache[key] = data;
       cacheTimes[key] = isUsefulClientPayload(key, data) ? Date.now() : 0;
@@ -3232,9 +3240,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   hydrateCatalogCache();
   hydrateClientCache();
 
-  // If user has custom non-curated teams, ensure catalog metadata is loaded for names/logos/accents
+  // If user has custom non-curated teams, warm catalog metadata in parallel without blocking initial hub paint/fetch
   if (APP.myTeams.some((k) => !CURATED_SET.has(k)) && !APP.catalog) {
-    await ensureCatalog();
+    ensureCatalog().then(() => { syncHeader(); renderCurrent(); });
   }
 
   // Support deep links from the 2x2 home screen widget or shared links (e.g., /?team=esp1-86)

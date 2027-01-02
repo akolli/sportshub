@@ -8,8 +8,8 @@
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text: #f3f4f6;
-  --muted: #8b92a0;
-  --dim: #5c6370;
+  --muted: #9ca3b2;
+  --dim: #838b99;
 
   --accent: #38bdf8;
   --accent-soft: rgba(56, 189, 248, 0.12);
@@ -53,6 +53,10 @@ a:hover { color: var(--accent); }
 .muted { color: var(--muted); }
 .dim { color: var(--dim); }
 .accent { color: var(--accent); }
+.mono.accent[data-tipoff], .hero-countdown[data-tipoff] {
+  color: color-mix(in srgb, var(--accent) 32%, #ffffff);
+  font-weight: 600;
+}
 .pos-val { color: var(--green); }
 .neg-val { color: var(--red); }
 
@@ -148,7 +152,8 @@ a:hover { color: var(--accent); }
 /* Multi-League Team Picker Modal & Watch Region Switcher */
 .teams-pick-btn { border-color: rgba(56, 189, 248, 0.35); color: var(--accent); background: var(--accent-soft); }
 .teams-pick-btn:hover { border-color: var(--accent); color: var(--text); }
-.region-btn { font-variant-numeric: tabular-nums; padding-left: 8px; padding-right: 8px; }
+.region-btn { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; padding-left: 8px; padding-right: 8px; }
+.region-btn .tv-ico { flex-shrink: 0; opacity: 0.85; }
 .region-btn.region-in { border-color: rgba(251, 146, 60, 0.4); color: #fdba74; background: rgba(251, 146, 60, 0.1); }
 .region-btn.region-ca { border-color: rgba(248, 113, 113, 0.42); color: #fca5a5; background: rgba(239, 68, 68, 0.1); }
 .region-btn.region-tv { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; background: rgba(56, 189, 248, 0.1); }

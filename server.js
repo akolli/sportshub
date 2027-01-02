@@ -6,6 +6,7 @@ const {
   initFirestore,
   saveFeedSnapshot,
   getFeedSnapshot,
+  getFeedSnapshotsBatch,
   getOrSeedCapAssets,
   getOrSeedLionsCapAssets
 } = require('./lib/firestore');
@@ -107,9 +108,9 @@ app.use(express.static(path.join(__dirname, 'public'), {
 
 const cache = new Map();
 const inflight = new Map();
-const COLD_SNAPSHOT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
-const STALE_RAM_RACE_MS = 900;
-const COLD_DB_RACE_MS = 1100;
+const COLD_SNAPSHOT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const STALE_RAM_RACE_MS = 180;
+const COLD_DB_RACE_MS = 200;
 
 // Add lightweight HTTP caching for non-forced public API GETs so repeat tab switches are 0ms
 app.use('/api', (req, res, next) => {
@@ -202,8 +203,9 @@ async function getCachedSection(key, ttlMs, fetcher, persistToFirestore = true, 
     return entry.data;
   }
 
-  // 2. Stale (but non-empty) RAM hit -> race live refresh briefly, else return instant stale RAM
+  // 2. Stale (but non-empty) RAM hit -> if already refreshing, return 0ms; else brief race (180ms) & background SWR
   if (!forceRefresh && entry?.data && hasUsefulContent(key, entry.data)) {
+    if (inflight.has(key)) return entry.data;
     const live = refreshInBackground(key, ttlMs, fetcher, persistToFirestore);
     return raceWithFallback(live, entry.data, STALE_RAM_RACE_MS);
   }
@@ -326,13 +328,39 @@ const ESPN_CURATED_TEAMS = [
 ];
 const ESPN_CURATED_BY_KEY = new Map(ESPN_CURATED_TEAMS.map((t) => [t.key, t]));
 
+async function preloadHubSnapshots(teamKeys) {
+  const missing = [];
+  for (const key of (teamKeys || [])) {
+    const cfg = ESPN_CURATED_BY_KEY.get(key);
+    if (cfg) {
+      const ck = cfg.cacheKeys;
+      for (const k of [ck.team, ck.board, ck.sched, ck.stand, ck.news]) {
+        if (!cache.has(k)) missing.push(k);
+      }
+    } else if (key === 'manutd' && !cache.has('hub_manutd')) missing.push('hub_manutd');
+    else if (key === 'india' && !cache.has('hub_india')) missing.push('hub_india');
+    else if (key === 'srh' && !cache.has('hub_srh')) missing.push('hub_srh');
+  }
+  if (!missing.length) return;
+  const snaps = await getFeedSnapshotsBatch(missing);
+  const now = Date.now();
+  for (const [k, snap] of Object.entries(snaps)) {
+    if (!snap?.payload || !hasUsefulContent(k, snap.payload) || cache.has(k)) continue;
+    const updatedMs = snap.updatedAt ? new Date(snap.updatedAt).getTime() : 0;
+    const snapAge = Number.isFinite(updatedMs) && updatedMs > 0 ? (now - updatedMs) : Infinity;
+    if (snapAge < COLD_SNAPSHOT_MAX_AGE_MS) {
+      cache.set(k, { data: snap.payload, fetchedAt: now - snapAge });
+    }
+  }
+}
+
 async function fetchCuratedHubSlice(key, force) {
   const cfg = ESPN_CURATED_BY_KEY.get(key);
   if (cfg) {
     const ck = cfg.cacheKeys;
     const [team, scoreboard, schedule, standings, news] = await Promise.all([
       getCachedSection(ck.team, 90000, cfg.fetchTeam, true, force).catch(() => null),
-      getCachedSection(ck.board, 30000, cfg.fetchBoard, false, force).catch(() => null),
+      getCachedSection(ck.board, 30000, cfg.fetchBoard, true, force).catch(() => null),
       getCachedSection(ck.sched, 120000, cfg.fetchSched, true, force).catch(() => null),
       getCachedSection(ck.stand, 240000, cfg.fetchStand, true, force).catch(() => null),
       getCachedSection(ck.news, 240000, cfg.fetchNews, true, force).catch(() => null)
@@ -518,6 +546,9 @@ app.get('/api/hub', async (req, res) => {
     const curatedSet = new Set(DEFAULT_TEAM_KEYS);
     const wantedCurated = rawTeams.filter((k) => curatedSet.has(k));
     const wantedDynamic = rawTeams.filter((k) => !curatedSet.has(k));
+    if (!force && wantedCurated.length) {
+      await preloadHubSnapshots(wantedCurated).catch(() => {});
+    }
 
     const [curatedParts, dynamicParts] = await Promise.all([
       Promise.all(wantedCurated.map((k) => fetchCuratedHubSlice(k, force))),
@@ -910,4 +941,5 @@ const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 app.listen(PORT, HOST, () => {
   console.log(`SportsHub listening at http://localhost:${PORT}`);
+  preloadHubSnapshots(DEFAULT_TEAM_KEYS).catch(() => {});
 });

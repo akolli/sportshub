@@ -1,12 +1,17 @@
 // SportsHub Lightweight PWA Service Worker
-// Network-first for live APIs and HTML; caches static icons & manifest for fast app-like launches.
-const CACHE_NAME = 'sportshub-pwa-v39';
+// Stale-While-Revalidate for the App Shell (/) & cache-first for versioned JS/CSS/icons for <50ms launches;
+// Network-first for live APIs and secondary pages (/guide, /analytics, /widget).
+const CACHE_NAME = 'sportshub-pwa-v40';
 const STATIC_ASSETS = [
-  '/manifest.json',
+  '/',
+  '/styles.css?v=40',
+  '/app.js?v=40',
+  '/teams.js?v=40',
+  '/manifest.json?v=40',
   '/sportshub-icon-192.png',
   '/sportshub-icon-512.png',
-  '/apple-touch-icon.png',
-  '/favicon.png'
+  '/apple-touch-icon.png?v=40',
+  '/favicon.png?v=40'
 ];
 
 self.addEventListener('install', (event) => {
@@ -31,16 +36,41 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always network-first for API and navigation
-  if (url.pathname.startsWith('/api/') || req.mode === 'navigate') {
+  // Always network-first for live APIs and secondary HTML pages
+  if (url.pathname.startsWith('/api/') || url.pathname === '/guide' || url.pathname === '/analytics' || url.pathname === '/widget') {
     event.respondWith(
       fetch(req).catch(() => caches.match(req))
     );
     return;
   }
 
-  // Cache-first for icons/static assets, fallback to network
+  // Instant App Shell (Stale-While-Revalidate) for root navigation (/, /?team=..., /?teams=...)
+  if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match('/').then((cached) => {
+          const networkFetch = fetch(req).then((res) => {
+            if (res && res.ok) cache.put('/', res.clone()).catch(() => {});
+            return res;
+          }).catch(() => cached);
+          return cached || networkFetch;
+        })
+      )
+    );
+    return;
+  }
+
+  // Cache-first for versioned JS/CSS & icons, populating cache on miss
   event.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req))
+    caches.match(req).then((hit) => {
+      if (hit) return hit;
+      return fetch(req).then((res) => {
+        if (res && res.ok && /\.(css|js|png|jpe?g|svg|ico|webp|json)$/i.test(url.pathname)) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      });
+    })
   );
 });
