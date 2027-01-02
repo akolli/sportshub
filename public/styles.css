@@ -151,14 +151,16 @@ a:hover { color: var(--accent); }
 .region-btn { font-variant-numeric: tabular-nums; padding-left: 8px; padding-right: 8px; }
 .region-btn.region-in { border-color: rgba(251, 146, 60, 0.4); color: #fdba74; background: rgba(251, 146, 60, 0.1); }
 .region-btn.region-ca { border-color: rgba(248, 113, 113, 0.42); color: #fca5a5; background: rgba(239, 68, 68, 0.1); }
+.region-btn.region-tv { border-color: rgba(56, 189, 248, 0.45); color: #bae6fd; background: rgba(56, 189, 248, 0.1); }
 .picker-region-row {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  padding: 9px 11px; margin-bottom: 12px; border-radius: 9px;
+  padding: 11px 12px; margin-bottom: 10px; border-radius: 9px;
   background: var(--surface-subtle); border: 1px solid var(--border);
 }
 .picker-region-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.picker-region-title { font-size: 0.74rem; font-weight: 600; color: var(--text); }
-.picker-region-hint { font-size: 0.69rem; color: var(--dim); }
+.picker-region-title { font-size: 0.76rem; font-weight: 600; color: var(--text); }
+.picker-region-hint { font-size: 0.7rem; color: var(--dim); line-height: 1.35; }
+.watch-modal-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .picker-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 10px; max-height: 84px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; }
 .picker-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 6px;
@@ -937,6 +939,7 @@ table.tbl input[type="checkbox"]:disabled { opacity: 0.25; cursor: not-allowed; 
 .modal-wide { max-width: min(960px, 100%); }
 .modal-video { max-width: min(820px, 100%); }
 .modal-widget { max-width: min(680px, 100%); }
+.modal-compact { max-width: min(520px, 100%); }
 .modal-head {
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);

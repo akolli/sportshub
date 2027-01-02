@@ -285,8 +285,8 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     const viaTv = tvProviderWatchInfo('USA');
     if (viaTv) return viaTv;
     return {
-      label: 'USA / NBC Sports',
-      url: toAndroidIntent('https://www.nbcsports.com/watch', 'air.com.nbcuni.com.nbcsports.liveextra'),
+      label: 'USA Network',
+      url: toAndroidIntent('https://www.usanetwork.com/live', 'com.usanetwork.watcher'),
       isApp: IS_ANDROID
     };
   }
@@ -382,13 +382,75 @@ function syncWatchRegionBtn() {
   if (!btn) return;
   const eff = getEffectiveWatchRegion();
   const meta = REGION_META[eff] || REGION_META.US;
-  const nextMeta = REGION_META[meta.next] || REGION_META.US;
+  const tvProv = eff === 'US' ? US_TV_PROVIDERS[APP.tvProviderPref] : null;
   btn.textContent = meta.label;
   btn.classList.toggle('region-in', eff === 'IN');
   btn.classList.toggle('region-ca', eff === 'CA');
+  btn.classList.toggle('region-tv', Boolean(tvProv));
   const modeLabel = APP.watchRegionPref === 'auto' ? `Auto (${meta.name})` : `Manual (${meta.name})`;
-  btn.title = `Watch links: ${modeLabel} — tap to switch to ${nextMeta.name} apps (great for VPN)`;
-  btn.setAttribute('aria-label', `Watch links region ${meta.name}. Click to switch to ${nextMeta.name}`);
+  const tvNote = tvProv ? ` · ${tvProv.label}` : '';
+  btn.title = `Watch settings: ${modeLabel}${tvNote} — tap to change country or TV provider`;
+  btn.setAttribute('aria-label', `Watch settings: ${meta.name}${tvNote}. Tap to change country or TV provider`);
+}
+
+function renderWatchModal() {
+  const body = document.getElementById('watchModalBody');
+  if (!body) return;
+  const detectedReg = detectViewerRegion();
+  const detectedName = (REGION_META[detectedReg] || REGION_META.US).name;
+  const regPref = APP.watchRegionPref;
+  const effReg = getEffectiveWatchRegion();
+  const tvPref = APP.tvProviderPref || 'none';
+
+  const tvProviderHtml = effReg === 'US' ? `
+    <div class="picker-region-row">
+      <div class="picker-region-meta">
+        <span class="picker-region-title">US TV Provider</span>
+        <span class="picker-region-hint">Routes USA, NBC, FOX, CBS, ESPN &amp; TNT · Peacock &amp; Prime stay native</span>
+      </div>
+      <div class="seg-bar" role="group" aria-label="US TV Provider">
+        <button class="seg-btn ${tvPref === 'none' ? 'active' : ''}" onclick="setTvProvider('none')">Network Apps</button>
+        <button class="seg-btn ${tvPref === 'yttv' ? 'active' : ''}" onclick="setTvProvider('yttv')">YouTube TV</button>
+        <button class="seg-btn ${tvPref === 'hulu' ? 'active' : ''}" onclick="setTvProvider('hulu')">Hulu Live</button>
+        <button class="seg-btn ${tvPref === 'fubo' ? 'active' : ''}" onclick="setTvProvider('fubo')">Fubo</button>
+      </div>
+    </div>
+  ` : `
+    <div class="picker-region-row">
+      <div class="picker-region-meta">
+        <span class="picker-region-title">${effReg === 'CA' ? '🇨🇦 Canada Watch Apps' : '🇮🇳 India Watch Apps'}</span>
+        <span class="picker-region-hint">${effReg === 'CA'
+          ? 'Fubo (EPL) · DAZN (NFL/UCL) · TSN+ &amp; Sportsnet+ (NBA) · Willow TV (Cricket)'
+          : 'JioHotstar (IPL/EPL) · SonyLIV · FanCode · NBA App · Cricbuzz'}</span>
+      </div>
+    </div>
+  `;
+
+  body.innerHTML = `
+    <div>
+      <div class="picker-region-row">
+        <div class="picker-region-meta">
+          <span class="picker-region-title">Watch Links Country</span>
+          <span class="picker-region-hint">Auto detects ${detectedName} · override anytime for VPN</span>
+        </div>
+        <div class="seg-bar" role="group" aria-label="Watch links region">
+          <button class="seg-btn ${regPref === 'auto' ? 'active' : ''}" onclick="setWatchRegion('auto')">Auto (${detectedReg})</button>
+          <button class="seg-btn ${regPref === 'US' ? 'active' : ''}" onclick="setWatchRegion('US')">🇺🇸 US</button>
+          <button class="seg-btn ${regPref === 'CA' ? 'active' : ''}" onclick="setWatchRegion('CA')">🇨🇦 Canada</button>
+          <button class="seg-btn ${regPref === 'IN' ? 'active' : ''}" onclick="setWatchRegion('IN')">🇮🇳 India</button>
+        </div>
+      </div>
+      ${tvProviderHtml}
+      <div class="watch-modal-foot">
+        <button class="seg-btn active" onclick="document.getElementById('watchModal').classList.add('hidden')">Done</button>
+      </div>
+    </div>
+  `;
+}
+
+function openWatchModal() {
+  renderWatchModal();
+  document.getElementById('watchModal')?.classList.remove('hidden');
 }
 
 window.setWatchRegion = (pref) => {
@@ -397,8 +459,8 @@ window.setWatchRegion = (pref) => {
   try { localStorage.setItem(WATCH_REGION_KEY, val); } catch { /* ignore */ }
   syncWatchRegionBtn();
   renderCurrent();
-  const modal = document.getElementById('teamsModal');
-  if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
+  const modal = document.getElementById('watchModal');
+  if (modal && !modal.classList.contains('hidden')) renderWatchModal();
   trackEvent('region_switch', { region: getEffectiveWatchRegion() });
 };
 
@@ -406,15 +468,11 @@ window.setTvProvider = (pref) => {
   const val = US_TV_PROVIDERS[pref] ? pref : 'none';
   APP.tvProviderPref = val;
   try { localStorage.setItem(TV_PROVIDER_KEY, val); } catch { /* ignore */ }
+  syncWatchRegionBtn();
   renderCurrent();
-  const modal = document.getElementById('teamsModal');
-  if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
+  const modal = document.getElementById('watchModal');
+  if (modal && !modal.classList.contains('hidden')) renderWatchModal();
   trackEvent('tv_provider_switch', { appLabel: val });
-};
-
-window.toggleWatchRegionQuick = () => {
-  const eff = getEffectiveWatchRegion();
-  window.setWatchRegion((REGION_META[eff] || REGION_META.US).next);
 };
 
 function getCanadaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
@@ -2966,40 +3024,9 @@ function renderTeamsModal() {
   }).join('') || `<div class="empty" style="grid-column:1/-1;">No teams match "${esc(APP.ui.pickerQuery)}".</div>`;
 
   const shareUrl = `${location.origin}/?teams=${encodeURIComponent(draft.join(','))}`;
-  const detectedReg = detectViewerRegion();
-  const detectedName = (REGION_META[detectedReg] || REGION_META.US).name;
-  const regPref = APP.watchRegionPref;
-  const effReg = getEffectiveWatchRegion();
-  const tvPref = APP.tvProviderPref || 'none';
-  const tvProviderRowHtml = effReg === 'US' ? `
-      <div class="picker-region-row">
-        <div class="picker-region-meta">
-          <span class="picker-region-title">US TV Provider</span>
-          <span class="picker-region-hint">Routes USA, NBC, FOX, CBS, ESPN &amp; TNT · Peacock &amp; Prime stay native</span>
-        </div>
-        <div class="seg-bar" role="group" aria-label="US TV Provider">
-          <button class="seg-btn ${tvPref === 'none' ? 'active' : ''}" onclick="setTvProvider('none')">Network Apps</button>
-          <button class="seg-btn ${tvPref === 'yttv' ? 'active' : ''}" onclick="setTvProvider('yttv')">YouTube TV</button>
-          <button class="seg-btn ${tvPref === 'hulu' ? 'active' : ''}" onclick="setTvProvider('hulu')">Hulu Live</button>
-          <button class="seg-btn ${tvPref === 'fubo' ? 'active' : ''}" onclick="setTvProvider('fubo')">Fubo</button>
-        </div>
-      </div>` : '';
 
   body.innerHTML = `
     <div>
-      <div class="picker-region-row">
-        <div class="picker-region-meta">
-          <span class="picker-region-title">Watch Links Country</span>
-          <span class="picker-region-hint">Auto detects ${detectedName} · override anytime for VPN</span>
-        </div>
-        <div class="seg-bar" role="group" aria-label="Watch links region">
-          <button class="seg-btn ${regPref === 'auto' ? 'active' : ''}" onclick="setWatchRegion('auto')">Auto (${detectedReg})</button>
-          <button class="seg-btn ${regPref === 'US' ? 'active' : ''}" onclick="setWatchRegion('US')">🇺🇸 US</button>
-          <button class="seg-btn ${regPref === 'CA' ? 'active' : ''}" onclick="setWatchRegion('CA')">🇨🇦 Canada</button>
-          <button class="seg-btn ${regPref === 'IN' ? 'active' : ''}" onclick="setWatchRegion('IN')">🇮🇳 India</button>
-        </div>
-      </div>${tvProviderRowHtml}
-
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
         <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;">Your Teams (${draft.length} / 12 max)</div>
         <button class="quiet-btn" onclick="resetMyTeams()">Reset Defaults</button>
@@ -3221,7 +3248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   document.getElementById('brandHome').addEventListener('click', () => goTeam('hub'));
-  document.getElementById('watchRegionBtn')?.addEventListener('click', toggleWatchRegionQuick);
+  document.getElementById('watchRegionBtn')?.addEventListener('click', openWatchModal);
   document.getElementById('myTeamsBtn')?.addEventListener('click', openTeamsModal);
   document.getElementById('widgetModalBtn')?.addEventListener('click', openWidgetStudio);
   document.getElementById('installAppBtn')?.addEventListener('click', async () => {
@@ -3295,6 +3322,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('boxModal').classList.add('hidden');
       closeVideoModal();
       document.getElementById('widgetModal').classList.add('hidden');
+      document.getElementById('watchModal')?.classList.add('hidden');
       document.getElementById('teamsModal').classList.add('hidden');
     } else if (vidOpen && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) {
       e.preventDefault();
