@@ -35,7 +35,17 @@ window.renderManUtd = function renderManUtd(tab) {
             <div>${live ? `<span class="tag tag-live">LIVE</span> <span class="muted">${esc(live.statusDetail)}</span>` : `<span class="tag tag-accent">${esc(next?.competition || 'Next Match')}</span> <span class="muted">${esc(fmtDate(next?.date))}</span>`}</div>
             ${live ? `<button class="quiet-btn" onclick="openBox('${esc(live.id)}','soccer','${esc(live.leagueSlug)}')">Match Stats</button>` : (last ? `<button class="quiet-btn" onclick="openBox('${esc(last.id)}','soccer','${esc(last.leagueSlug)}')">Last: ${esc(last.resultText)} ${last.isHome ? 'vs' : '@'} ${esc(last.opponent.shortName)} →</button>` : '')}
           </div>
-          ${next ? `
+          ${live ? `
+            <div class="hero-match">
+              <div class="hero-team">${crestHtml(team.logo, 'lg')}<div class="hero-team-name">Man Utd</div></div>
+              <div class="hero-score">${esc(live.utdScore)} — ${esc(live.oppScore)}</div>
+              <div class="hero-team right"><div class="hero-team-name">${esc(live.opponent?.shortName || '')}</div>${crestHtml(live.opponent?.logo, 'lg')}</div>
+            </div>
+            <div class="hero-foot">
+              <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span>${esc(live.competition)}</span>${watchPillHtml(live.broadcasts, 'manutd', live.competition)}</span>
+              <span>${esc(live.venue)}</span>
+            </div>
+          ` : next ? `
             <div class="hero-match">
               <div class="hero-team">${crestHtml(team.logo, 'lg')}<div><div class="hero-team-name">Man Utd</div><div class="muted">${st ? `${st.w}-${st.d}-${st.l}` : esc(team.record || 'Premier League')} · ${next.isHome ? 'Home' : 'Away'}</div></div></div>
               <div class="hero-countdown" data-tipoff="${esc(next.date)}"></div>

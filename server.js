@@ -339,7 +339,7 @@ async function fetchCuratedHubSlice(key, force) {
     ]);
     return { key, data: { team, scoreboard, schedule, standings, topNews: news?.articles || [] } };
   }
-  if (key === 'manutd') return { key, data: await getCachedSection('hub_manutd', 240000, fetchManUtdSummary, true, force).catch(() => null) };
+  if (key === 'manutd') return { key, data: await getCachedSection('hub_manutd', 60000, fetchManUtdSummary, true, force).catch(() => null) };
   if (key === 'india') return { key, data: await getCachedSection('hub_india', 300000, fetchIndiaCricketSummary, true, force).catch(() => null) };
   if (key === 'srh') return { key, data: await getCachedSection('hub_srh', 300000, fetchSrhSummary, true, force).catch(() => null) };
   return null;
@@ -401,7 +401,7 @@ async function buildWidgetEntryForCurated(key, force) {
     const [mTeam, mBoard, mSched] = await Promise.all([
       getCachedSection('mufc_team', 120000, fetchManUtdTeamInfo, true, force).catch(() => null),
       getCachedSection('mufc_board', 30000, fetchEplScoreboard, false, force).catch(() => null),
-      getCachedSection('mufc_sched', 180000, fetchManUtdSchedule, true, force).catch(() => null)
+      getCachedSection('mufc_sched', 60000, fetchManUtdSchedule, true, force).catch(() => null)
     ]);
     const mLive = mBoard?.utdGame?.state === 'in' ? mBoard.utdGame : (mSched?.liveGame ? {
       state: 'in',
@@ -756,7 +756,7 @@ app.get('/api/manutd/overview', async (req, res) => {
     const [team, scoreboard, schedule, standings, news] = await Promise.all([
       getCachedSection('mufc_team', 120000, fetchManUtdTeamInfo, true, f).catch(() => null),
       getCachedSection('mufc_board', 45000, fetchEplScoreboard, false, f).catch(() => null),
-      getCachedSection('mufc_sched', 180000, fetchManUtdSchedule, true, f).catch(() => null),
+      getCachedSection('mufc_sched', 60000, fetchManUtdSchedule, true, f).catch(() => null),
       getCachedSection('mufc_stand', 240000, fetchEplStandings, true, f).catch(() => null),
       getCachedSection('mufc_news', 240000, fetchManUtdNews, true, f).catch(() => null)
     ]);
@@ -776,7 +776,7 @@ cachedGet('/api/manutd/roster', 'mufc_roster', 300000, fetchManUtdRosterAndStats
 app.get('/api/manutd/markets', async (req, res) => {
   try {
     const f = req.query.refresh === '1';
-    const sched = await getCachedSection('mufc_sched', 180000, fetchManUtdSchedule, true, false).catch(() => null);
+    const sched = await getCachedSection('mufc_sched', 60000, fetchManUtdSchedule, true, false).catch(() => null);
     res.json(await getCachedSection('mufc_markets', 240000, () => collectAndGetManUtdMarkets(sched), true, f));
   } catch (err) { res.status(502).json({ error: err.message }); }
 });

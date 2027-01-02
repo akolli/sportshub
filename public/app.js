@@ -248,7 +248,11 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
   }
   if (s.includes('usa net') || s === 'usa' || /\busa\b/.test(s)) {
-    return { label: 'USA Network', url: 'https://www.usanetwork.com/live', isApp: false };
+    return {
+      label: 'USA · YouTube TV',
+      url: toAndroidIntent('https://tv.youtube.com/live', 'com.google.android.apps.youtube.unplugged'),
+      isApp: IS_ANDROID
+    };
   }
   if (s.includes('prime') || s.includes('amazon')) {
     return { label: 'Prime Video', url: toAndroidIntent('https://www.primevideo.com/sports', 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
@@ -1414,7 +1418,7 @@ function renderHub() {
               <div class="row-main">
                 <div class="row-title">${esc(ev.title)}</div>
                 <div class="row-sub">${esc(ev.teamName)} · ${esc(ev.sub)}</div>
-                ${recentHighlightPillHtml(ev)}
+                ${ev.isLive ? `<div style="margin-top:6px;">${watchPillHtml(ev.broadcast, ev.teamKey, ev.competition || ev.sub || ev.sport, ev.gameId)}</div>` : recentHighlightPillHtml(ev)}
               </div>
             </div>
             <div style="text-align:right;flex-shrink:0;">
