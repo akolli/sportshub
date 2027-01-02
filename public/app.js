@@ -207,6 +207,7 @@ function crestHtml(src, size = 'sm', extraStyle = '') {
   return `<span class="crest-chip crest-chip-${size}"${extraStyle ? ` style="${extraStyle}"` : ''}><img src="${esc(src)}" alt="" loading="lazy"/></span>`;
 }
 const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function toAndroidIntent(intentUrl, pkg, fallbackUrl = intentUrl) {
   if (!IS_ANDROID || !pkg) return fallbackUrl || intentUrl;
@@ -239,7 +240,7 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   if (s.includes('peacock') || s.includes('nbc')) {
     return {
       label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock',
-      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', 'https://www.peacocktv.com/watch/sports'),
+      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', IS_IOS ? 'https://www.peacocktv.com/deeplink' : 'https://www.peacocktv.com/watch/sports'),
       isApp: IS_ANDROID
     };
   }
@@ -250,7 +251,7 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     return { label: 'USA Network', url: 'https://www.usanetwork.com/live', isApp: false };
   }
   if (s.includes('prime') || s.includes('amazon')) {
-    return { label: 'Prime Video', url: toAndroidIntent('https://www.amazon.com/gp/video/sports', 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
+    return { label: 'Prime Video', url: toAndroidIntent('https://www.primevideo.com/sports', 'com.amazon.avod.thirdpartyclient'), isApp: IS_ANDROID };
   }
   if (s.includes('netflix')) {
     return { label: 'Netflix', url: toAndroidIntent('https://www.netflix.com/', 'com.netflix.mediaclient'), isApp: IS_ANDROID };
@@ -289,7 +290,7 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     }
     return {
       label: 'Peacock',
-      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', 'https://www.peacocktv.com/watch/sports'),
+      url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', IS_IOS ? 'https://www.peacocktv.com/deeplink' : 'https://www.peacocktv.com/watch/sports'),
       isApp: IS_ANDROID
     };
   }
@@ -350,7 +351,7 @@ function getCanadaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchI
   if (sport === 'cricket' || teamKey === 'india' || teamKey === 'srh' || s.includes('cricbuzz') || s.includes('willow')) {
     return {
       label: 'Willow TV',
-      url: toAndroidIntent('https://cricket.willow.tv/canada/', 'tv.willow'),
+      url: toAndroidIntent('https://www.willow.tv/', 'tv.willow', IS_IOS ? 'https://www.willow.tv/' : 'https://cricket.willow.tv/canada/'),
       isApp: IS_ANDROID
     };
   }
@@ -389,7 +390,7 @@ function getCanadaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchI
     // Premier League (exclusive in Canada) & Serie A / Coppa Italia -> Fubo Canada
     return {
       label: 'Fubo',
-      url: toAndroidIntent('https://www.fubo.tv/welcome', 'tv.fubo.mobile'),
+      url: toAndroidIntent('https://www.fubo.tv/app', 'tv.fubo.mobile'),
       isApp: IS_ANDROID
     };
   }
@@ -914,14 +915,14 @@ function officialHighlightStripHtml(teamKey, isHub) {
       : String(meta?.fullName || meta?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     addLink('IPLT20.com Highlights', iplSlug ? `https://www.iplt20.com/teams/${iplSlug}/videos` : 'https://www.iplt20.com/videos/highlights');
     if (reg === 'IN') addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
-    if (reg === 'CA') addLink('Willow TV', 'https://cricket.willow.tv/canada/', 'tv.willow');
+    if (reg === 'CA') addLink('Willow TV', IS_IOS ? 'https://www.willow.tv/' : 'https://cricket.willow.tv/canada/', 'tv.willow');
   } else if (teamKey === 'india') {
     addLink('BCCI.tv Highlights', 'https://www.bcci.tv/international/men/videos');
     if (reg === 'IN') {
       addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
       addLink('SonyLIV', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
     } else if (reg === 'CA') {
-      addLink('Willow TV', 'https://cricket.willow.tv/canada/', 'tv.willow');
+      addLink('Willow TV', IS_IOS ? 'https://www.willow.tv/' : 'https://cricket.willow.tv/canada/', 'tv.willow');
     }
   } else if ((teamKey === 'manutd' || meta?.sport === 'soccer') && reg === 'IN') {
     if (meta?.league === 'esp.1' || meta?.league === 'fra.1') {
@@ -941,7 +942,7 @@ function officialHighlightStripHtml(teamKey, isHub) {
     } else if (meta?.league === 'fra.1') {
       addLink('beIN Sports Canada', 'https://www.beinsports.com/en-ca');
     } else {
-      addLink('Fubo Canada', 'https://www.fubo.tv/welcome', 'tv.fubo.mobile');
+      addLink('Fubo Canada', 'https://www.fubo.tv/app', 'tv.fubo.mobile');
       addLink('DAZN UCL', 'https://www.dazn.com/en-CA/home', 'com.dazn');
     }
   }
