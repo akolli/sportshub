@@ -6,12 +6,16 @@ const MY_TEAMS_KEY = 'sportshub_my_teams_v1';
 const CATALOG_LS_KEY = 'sportshub_catalog_v1';
 const WATCH_REGION_KEY = 'sportshub_watch_region_v1';
 
+const CANADA_TZ_RE = /^(Canada\/|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Moncton|Montreal|Whitehorse|Yellowknife|Iqaluit|Dawson|Dawson_Creek|Glace_Bay|Goose_Bay|Swift_Current|Rankin_Inlet|Resolute|Cambridge_Bay|Inuvik|Creston|Fort_Nelson|Thunder_Bay|Nipigon|Rainy_River|Atikokan|Blanc-Sablon|Pangnirtung|Coral_Harbour))$/i;
+
 function detectViewerRegion() {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
     if (/^Asia\/(Kolkata|Calcutta)$/i.test(tz)) return 'IN';
+    if (CANADA_TZ_RE.test(tz)) return 'CA';
     const langs = (Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language || '']);
     if (langs.some((l) => /(?:^|[-_])IN$/i.test(String(l || '').trim()))) return 'IN';
+    if (langs.some((l) => /(?:^|[-_])CA$/i.test(String(l || '').trim()))) return 'CA';
   } catch { /* ignore */ }
   return 'US';
 }
@@ -19,7 +23,7 @@ function detectViewerRegion() {
 function loadWatchRegionPref() {
   try {
     const qp = (new URLSearchParams(location.search).get('region') || '').trim().toUpperCase();
-    if (qp === 'IN' || qp === 'US') {
+    if (qp === 'IN' || qp === 'US' || qp === 'CA') {
       localStorage.setItem(WATCH_REGION_KEY, qp);
       return qp;
     }
@@ -28,7 +32,7 @@ function loadWatchRegionPref() {
       return 'auto';
     }
     const saved = (localStorage.getItem(WATCH_REGION_KEY) || '').trim();
-    if (saved === 'IN' || saved === 'US' || saved === 'auto') return saved;
+    if (saved === 'IN' || saved === 'US' || saved === 'CA' || saved === 'auto') return saved;
   } catch { /* ignore */ }
   return 'auto';
 }
@@ -294,6 +298,12 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   }
   return raw ? { label: raw, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID } : null;
 }
+const REGION_META = {
+  US: { flag: '🇺🇸', name: 'US', label: '🇺🇸 US', next: 'CA' },
+  CA: { flag: '🇨🇦', name: 'Canada', label: '🇨🇦 CA', next: 'IN' },
+  IN: { flag: '🇮🇳', name: 'India', label: '🇮🇳 IN', next: 'US' }
+};
+
 function getEffectiveWatchRegion() {
   return APP.watchRegionPref === 'auto' ? detectViewerRegion() : APP.watchRegionPref;
 }
@@ -302,16 +312,18 @@ function syncWatchRegionBtn() {
   const btn = document.getElementById('watchRegionBtn');
   if (!btn) return;
   const eff = getEffectiveWatchRegion();
-  const isIn = eff === 'IN';
-  btn.textContent = isIn ? '🇮🇳 IN' : '🇺🇸 US';
-  btn.classList.toggle('region-in', isIn);
-  const modeLabel = APP.watchRegionPref === 'auto' ? `Auto (${eff})` : `Manual (${eff})`;
-  btn.title = `Watch links: ${modeLabel} — tap to switch to ${isIn ? 'US' : 'India'} apps (great for VPN)`;
-  btn.setAttribute('aria-label', `Watch links region ${eff}. Click to switch to ${isIn ? 'US' : 'India'}`);
+  const meta = REGION_META[eff] || REGION_META.US;
+  const nextMeta = REGION_META[meta.next] || REGION_META.US;
+  btn.textContent = meta.label;
+  btn.classList.toggle('region-in', eff === 'IN');
+  btn.classList.toggle('region-ca', eff === 'CA');
+  const modeLabel = APP.watchRegionPref === 'auto' ? `Auto (${meta.name})` : `Manual (${meta.name})`;
+  btn.title = `Watch links: ${modeLabel} — tap to switch to ${nextMeta.name} apps (great for VPN)`;
+  btn.setAttribute('aria-label', `Watch links region ${meta.name}. Click to switch to ${nextMeta.name}`);
 }
 
 window.setWatchRegion = (pref) => {
-  const val = pref === 'IN' || pref === 'US' ? pref : 'auto';
+  const val = (pref === 'IN' || pref === 'US' || pref === 'CA') ? pref : 'auto';
   APP.watchRegionPref = val;
   try { localStorage.setItem(WATCH_REGION_KEY, val); } catch { /* ignore */ }
   syncWatchRegionBtn();
@@ -322,9 +334,118 @@ window.setWatchRegion = (pref) => {
 };
 
 window.toggleWatchRegionQuick = () => {
-  const next = getEffectiveWatchRegion() === 'IN' ? 'US' : 'IN';
-  window.setWatchRegion(next);
+  const eff = getEffectiveWatchRegion();
+  window.setWatchRegion((REGION_META[eff] || REGION_META.US).next);
 };
+
+function getCanadaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
+  const list = Array.isArray(broadcastRaw) ? broadcastRaw : [broadcastRaw];
+  const raw = list.filter(Boolean).join(' / ').trim();
+  const s = raw.toLowerCase();
+  const comp = String(competition || '').toLowerCase();
+  const meta = getTeamMeta(teamKey);
+  const sport = meta?.sport || '';
+
+  // Cricket (Canada): Willow by Cricbuzz holds IPL, ICC & India home/most bilateral rights in Canada
+  if (sport === 'cricket' || teamKey === 'india' || teamKey === 'srh' || s.includes('cricbuzz') || s.includes('willow')) {
+    return {
+      label: 'Willow TV',
+      url: toAndroidIntent('https://cricket.willow.tv/canada/', 'tv.willow'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // MLS: global on Apple TV (with select Canadian club matches simulcast on TSN)
+  if (s.includes('apple tv') || comp.includes('mls') || meta?.league === 'usa.1') {
+    return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
+  }
+
+  // Soccer (Canada)
+  if (sport === 'soccer' || teamKey === 'manutd') {
+    if (comp.includes('fa cup') || comp.includes('community shield')) {
+      return {
+        label: 'Sportsnet+',
+        url: toAndroidIntent('https://watch.sportsnet.ca/', 'com.rogers.sportsnet.sportsnet'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (comp.includes('la liga') || comp.includes('laliga') || comp.includes('copa del rey') || meta?.league === 'esp.1') {
+      return {
+        label: 'TSN+',
+        url: toAndroidIntent('https://www.tsn.ca/live', 'ca.tsn.mobile.android'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (comp.includes('champions') || comp.includes('europa') || comp.includes('conference') || comp.includes('ucl') || comp.includes('bundesliga') || comp.includes('dfb') || comp.includes('carabao') || comp.includes('efl') || meta?.league === 'ger.1') {
+      return {
+        label: 'DAZN',
+        url: toAndroidIntent('https://www.dazn.com/en-CA/home', 'com.dazn'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (comp.includes('ligue 1') || meta?.league === 'fra.1') {
+      return { label: 'beIN Sports', url: 'https://www.beinsports.com/en-ca', isApp: false };
+    }
+    // Premier League (exclusive in Canada) & Serie A / Coppa Italia -> Fubo Canada
+    return {
+      label: 'Fubo',
+      url: toAndroidIntent('https://www.fubo.tv/welcome', 'tv.fubo.mobile'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // NBA (Canada): Prime Video marquee, Sportsnet+ / TSN+ national & Raptors broadcasts, NBA App League Pass for out-of-market
+  if (sport === 'nba' || comp.includes('nba')) {
+    if (s.includes('prime') || s.includes('amazon')) {
+      return {
+        label: 'Prime Video',
+        url: toAndroidIntent('https://www.primevideo.com/sports', 'com.amazon.avod.thirdpartyclient'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (s.includes('sportsnet') || teamKey === 'nba-28') {
+      return {
+        label: 'Sportsnet+',
+        url: toAndroidIntent('https://watch.sportsnet.ca/', 'com.rogers.sportsnet.sportsnet'),
+        isApp: IS_ANDROID
+      };
+    }
+    if (s.includes('tsn') || s.includes('espn') || /\babc\b/.test(s) || s.includes('tnt')) {
+      return {
+        label: 'TSN+',
+        url: toAndroidIntent('https://www.tsn.ca/live', 'ca.tsn.mobile.android'),
+        isApp: IS_ANDROID
+      };
+    }
+    return {
+      label: 'NBA App',
+      url: toAndroidIntent('https://www.nba.com/games', 'com.nbaimd.gametime.nba2011'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  // NFL (Canada): DAZN (NFL Game Pass carries every NFL game live in Canada); TSN+ when explicitly tagged
+  if (sport === 'nfl' || teamKey === 'lions' || teamKey === 'niners' || comp.includes('nfl')) {
+    if (s.includes('tsn')) {
+      return {
+        label: 'TSN+',
+        url: toAndroidIntent('https://www.tsn.ca/live', 'ca.tsn.mobile.android'),
+        isApp: IS_ANDROID
+      };
+    }
+    return {
+      label: 'DAZN',
+      url: toAndroidIntent('https://www.dazn.com/en-CA/l/nfl-game-pass', 'com.dazn'),
+      isApp: IS_ANDROID
+    };
+  }
+
+  return {
+    label: 'Sportsnet+',
+    url: toAndroidIntent('https://watch.sportsnet.ca/', 'com.rogers.sportsnet.sportsnet'),
+    isApp: IS_ANDROID
+  };
+}
 
 function getIndiaWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
   const list = Array.isArray(broadcastRaw) ? broadcastRaw : [broadcastRaw];
@@ -471,9 +592,9 @@ window.trackWatchClick = (appLabel, teamKey = '') => {
 };
 
 function getWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
-  if (getEffectiveWatchRegion() === 'IN') {
-    return getIndiaWatchInfo(broadcastRaw, teamKey, competition, matchId);
-  }
+  const reg = getEffectiveWatchRegion();
+  if (reg === 'IN') return getIndiaWatchInfo(broadcastRaw, teamKey, competition, matchId);
+  if (reg === 'CA') return getCanadaWatchInfo(broadcastRaw, teamKey, competition, matchId);
   return getUsWatchInfo(broadcastRaw, teamKey, competition, matchId);
 }
 
@@ -782,6 +903,10 @@ function officialHighlightStripHtml(teamKey, isHub) {
     if (reg === 'IN') {
       addLink('JioHotstar', 'https://www.hotstar.com/in/sports', 'in.startv.hotstar');
       addLink('SonyLIV', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
+    } else if (reg === 'CA') {
+      addLink('Sportsnet+', 'https://watch.sportsnet.ca/', 'com.rogers.sportsnet.sportsnet');
+      addLink('TSN+', 'https://www.tsn.ca/live', 'ca.tsn.mobile.android');
+      addLink('DAZN', 'https://www.dazn.com/en-CA/home', 'com.dazn');
     }
   } else if (teamKey === 'srh' || meta?.league === 'ipl') {
     const iplSlug = teamKey === 'srh'
@@ -789,11 +914,14 @@ function officialHighlightStripHtml(teamKey, isHub) {
       : String(meta?.fullName || meta?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     addLink('IPLT20.com Highlights', iplSlug ? `https://www.iplt20.com/teams/${iplSlug}/videos` : 'https://www.iplt20.com/videos/highlights');
     if (reg === 'IN') addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
+    if (reg === 'CA') addLink('Willow TV', 'https://cricket.willow.tv/canada/', 'tv.willow');
   } else if (teamKey === 'india') {
     addLink('BCCI.tv Highlights', 'https://www.bcci.tv/international/men/videos');
     if (reg === 'IN') {
       addLink('JioHotstar', 'https://www.hotstar.com/in/sports/cricket', 'in.startv.hotstar');
       addLink('SonyLIV', 'https://www.sonyliv.com/custompage/sports-2245', 'com.sonyliv');
+    } else if (reg === 'CA') {
+      addLink('Willow TV', 'https://cricket.willow.tv/canada/', 'tv.willow');
     }
   } else if ((teamKey === 'manutd' || meta?.sport === 'soccer') && reg === 'IN') {
     if (meta?.league === 'esp.1' || meta?.league === 'fra.1') {
@@ -804,6 +932,17 @@ function officialHighlightStripHtml(teamKey, isHub) {
       addLink('DAZN Highlights', 'https://www.dazn.com/en-IN/home', 'com.dazn');
     } else {
       addLink('JioHotstar EPL Highlights', 'https://www.hotstar.com/in/sports/football', 'in.startv.hotstar');
+    }
+  } else if ((teamKey === 'manutd' || meta?.sport === 'soccer') && reg === 'CA') {
+    if (meta?.league === 'esp.1') {
+      addLink('TSN+ La Liga', 'https://www.tsn.ca/live', 'ca.tsn.mobile.android');
+    } else if (meta?.league === 'ger.1') {
+      addLink('DAZN Bundesliga', 'https://www.dazn.com/en-CA/home', 'com.dazn');
+    } else if (meta?.league === 'fra.1') {
+      addLink('beIN Sports Canada', 'https://www.beinsports.com/en-ca');
+    } else {
+      addLink('Fubo Canada', 'https://www.fubo.tv/welcome', 'tv.fubo.mobile');
+      addLink('DAZN UCL', 'https://www.dazn.com/en-CA/home', 'com.dazn');
     }
   }
 
@@ -2749,6 +2888,7 @@ function renderTeamsModal() {
 
   const shareUrl = `${location.origin}/?teams=${encodeURIComponent(draft.join(','))}`;
   const detectedReg = detectViewerRegion();
+  const detectedName = (REGION_META[detectedReg] || REGION_META.US).name;
   const regPref = APP.watchRegionPref;
 
   body.innerHTML = `
@@ -2756,11 +2896,12 @@ function renderTeamsModal() {
       <div class="picker-region-row">
         <div class="picker-region-meta">
           <span class="picker-region-title">Watch Links Country</span>
-          <span class="picker-region-hint">Auto detects ${detectedReg === 'IN' ? 'India' : 'US'} · override anytime for VPN</span>
+          <span class="picker-region-hint">Auto detects ${detectedName} · override anytime for VPN</span>
         </div>
         <div class="seg-bar" role="group" aria-label="Watch links region">
           <button class="seg-btn ${regPref === 'auto' ? 'active' : ''}" onclick="setWatchRegion('auto')">Auto (${detectedReg})</button>
           <button class="seg-btn ${regPref === 'US' ? 'active' : ''}" onclick="setWatchRegion('US')">🇺🇸 US</button>
+          <button class="seg-btn ${regPref === 'CA' ? 'active' : ''}" onclick="setWatchRegion('CA')">🇨🇦 Canada</button>
           <button class="seg-btn ${regPref === 'IN' ? 'active' : ''}" onclick="setWatchRegion('IN')">🇮🇳 India</button>
         </div>
       </div>

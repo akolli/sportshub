@@ -167,7 +167,7 @@
           <div class="rank-list" id="appsList"></div>
         </div>
         <div class="panel" style="margin-bottom:0;">
-          <div class="panel-head"><div class="panel-title">Countries &amp; Devices</div><div class="panel-sub">US vs India &amp; form factors</div></div>
+          <div class="panel-head"><div class="panel-title">Countries &amp; Devices</div><div class="panel-sub">US, Canada, India &amp; form factors</div></div>
           <div class="rank-list" id="regionDeviceList"></div>
         </div>
       </div>
@@ -309,6 +309,7 @@
 
         const regDevItems = [
           { key: '🇺🇸 United States', count: d.regions?.US || 0 },
+          { key: '🇨🇦 Canada', count: d.regions?.CA || 0 },
           { key: '🇮🇳 India', count: d.regions?.IN || 0 },
           ...(d.devices || []).map((dv) => ({ key: `Device: ${dv.key}`, count: dv.count }))
         ].filter((x) => x.count > 0);
@@ -318,6 +319,7 @@
         tbody.innerHTML = (d.visitors || []).map((v) => {
           const teamsChips = (v.teams || []).map((t) => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="muted">Default</span>';
           const shortId = v.visitorId.slice(0, 10);
+          const regLbl = v.region === 'IN' ? '🇮🇳 IN' : (v.region === 'CA' ? '🇨🇦 CA' : '🇺🇸 US');
           return `
             <tr class="${v.ignored ? 'is-ignored' : ''}" data-vid="${esc(v.visitorId)}">
               <td>
@@ -328,7 +330,7 @@
                 <input type="checkbox" ${v.ignored ? 'checked' : ''} data-ignore-for="${esc(v.visitorId)}" title="Mark as your own device to exclude from friend stats" />
               </td>
               <td>
-                <span class="chip ${v.region === 'IN' ? 'chip-in' : ''}">${v.region === 'IN' ? '🇮🇳 IN' : '🇺🇸 US'}</span>
+                <span class="chip ${v.region === 'IN' ? 'chip-in' : ''}">${regLbl}</span>
                 <span class="chip">${esc(v.device)}</span>
                 ${v.isPwa ? '<span class="chip chip-pwa">PWA</span>' : ''}
                 ${v.tz ? `<div class="muted" style="font-size:0.68rem;margin-top:3px;">${esc(v.tz)}</div>` : ''}
