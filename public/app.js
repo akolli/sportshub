@@ -5,6 +5,12 @@ const CURATED_SET = new Set(DEFAULT_TEAMS);
 const MY_TEAMS_KEY = 'sportshub_my_teams_v1';
 const CATALOG_LS_KEY = 'sportshub_catalog_v1';
 const WATCH_REGION_KEY = 'sportshub_watch_region_v1';
+const TV_PROVIDER_KEY = 'sportshub_tv_provider_v1';
+const US_TV_PROVIDERS = {
+  yttv: { label: 'YouTube TV', url: 'https://tv.youtube.com/live', pkg: 'com.google.android.apps.youtube.unplugged' },
+  hulu: { label: 'Hulu', url: 'https://www.hulu.com/live-tv', pkg: 'com.hulu.plus' },
+  fubo: { label: 'Fubo', url: 'https://www.fubo.tv/app', pkg: 'tv.fubo.mobile' }
+};
 
 const CANADA_TZ_RE = /^(Canada\/|America\/(Toronto|Vancouver|Edmonton|Winnipeg|Halifax|St_Johns|Regina|Moncton|Montreal|Whitehorse|Yellowknife|Iqaluit|Dawson|Dawson_Creek|Glace_Bay|Goose_Bay|Swift_Current|Rankin_Inlet|Resolute|Cambridge_Bay|Inuvik|Creston|Fort_Nelson|Thunder_Bay|Nipigon|Rainy_River|Atikokan|Blanc-Sablon|Pangnirtung|Coral_Harbour))$/i;
 
@@ -37,6 +43,19 @@ function loadWatchRegionPref() {
   return 'auto';
 }
 
+function loadTvProviderPref() {
+  try {
+    const qp = (new URLSearchParams(location.search).get('tv') || '').trim().toLowerCase();
+    if (qp === 'none' || US_TV_PROVIDERS[qp]) {
+      localStorage.setItem(TV_PROVIDER_KEY, qp);
+      return qp;
+    }
+    const saved = (localStorage.getItem(TV_PROVIDER_KEY) || '').trim().toLowerCase();
+    if (saved === 'none' || US_TV_PROVIDERS[saved]) return saved;
+  } catch { /* ignore */ }
+  return 'none';
+}
+
 function loadSavedTeams() {
   try {
     const qp = new URLSearchParams(location.search).get('teams');
@@ -60,7 +79,8 @@ const APP = {
   team: 'hub', // hub | any curated or catalog team key
   tab: 'overview', // overview | games | standings | markets | stats | media | buzz | cap
   myTeams: loadSavedTeams(),
-  watchRegionPref: loadWatchRegionPref(), // auto | US | IN
+  watchRegionPref: loadWatchRegionPref(), // auto | US | CA | IN
+  tvProviderPref: loadTvProviderPref(), // none | yttv | hulu | fubo
   catalog: null,
   catalogByKey: {},
   pistonsAccent: localStorage.getItem('pc_accent') || 'pistons-teal',
@@ -215,6 +235,16 @@ function toAndroidIntent(intentUrl, pkg, fallbackUrl = intentUrl) {
   return `intent://${clean}#Intent;scheme=https;package=${pkg};S.browser_fallback_url=${encodeURIComponent(fallbackUrl || intentUrl)};end`;
 }
 
+function tvProviderWatchInfo(channelLabel) {
+  const prov = US_TV_PROVIDERS[APP.tvProviderPref];
+  if (!prov) return null;
+  return {
+    label: `${channelLabel} · ${prov.label}`,
+    url: toAndroidIntent(prov.url, prov.pkg),
+    isApp: IS_ANDROID
+  };
+}
+
 function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = '') {
   const list = Array.isArray(broadcastRaw) ? broadcastRaw : [broadcastRaw];
   const raw = list.filter(Boolean).join(' / ').trim();
@@ -238,8 +268,12 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
   }
 
   if (s.includes('peacock') || s.includes('nbc')) {
+    if (s.includes('nbc')) {
+      const viaTv = tvProviderWatchInfo('NBC');
+      if (viaTv) return viaTv;
+    }
     return {
-      label: s.includes('nbc') && !s.includes('peacock') ? 'NBC / Peacock' : 'Peacock',
+      label: s.includes('nbc') ? 'NBC / Peacock' : 'Peacock',
       url: toAndroidIntent('https://www.peacocktv.com/deeplink', 'com.peacocktv.peacockandroid', IS_IOS ? 'https://www.peacocktv.com/deeplink' : 'https://www.peacocktv.com/watch/sports'),
       isApp: IS_ANDROID
     };
@@ -248,9 +282,11 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     return { label: 'Apple TV', url: 'https://tv.apple.com/sports', isApp: false };
   }
   if (s.includes('usa net') || s === 'usa' || /\busa\b/.test(s)) {
+    const viaTv = tvProviderWatchInfo('USA');
+    if (viaTv) return viaTv;
     return {
-      label: 'USA · YouTube TV',
-      url: toAndroidIntent('https://tv.youtube.com/live', 'com.google.android.apps.youtube.unplugged'),
+      label: 'USA / NBC Sports',
+      url: toAndroidIntent('https://www.nbcsports.com/watch', 'air.com.nbcuni.com.nbcsports.liveextra'),
       isApp: IS_ANDROID
     };
   }
@@ -261,22 +297,50 @@ function getUsWatchInfo(broadcastRaw, teamKey = '', competition = '', matchId = 
     return { label: 'Netflix', url: toAndroidIntent('https://www.netflix.com/', 'com.netflix.mediaclient'), isApp: IS_ANDROID };
   }
   if (s.includes('paramount') || /\bcbs\b/.test(s)) {
-    return { label: s.includes('cbs') ? 'CBS / Paramount+' : 'Paramount+', url: toAndroidIntent('https://www.paramountplus.com/live-tv/stream/', 'com.cbs.app'), isApp: IS_ANDROID };
+    if (/\bcbs\b/.test(s)) {
+      const viaTv = tvProviderWatchInfo('CBS');
+      if (viaTv) return viaTv;
+    }
+    return { label: /\bcbs\b/.test(s) ? 'CBS / Paramount+' : 'Paramount+', url: toAndroidIntent('https://www.paramountplus.com/live-tv/stream/', 'com.cbs.app'), isApp: IS_ANDROID };
   }
   if (s.includes('espn') || /\babc\b/.test(s)) {
-    const lbl = s.includes('espn+') || s.includes('espn plus') ? 'ESPN+' : (s.includes('abc') ? 'ABC / ESPN' : 'ESPN');
+    const hasAbc = /\babc\b/.test(s);
+    const hasEspnPlus = s.includes('espn+') || s.includes('espn plus');
+    const linearEspn = /\bespn(?:\s|2|u|news|\/|,|$)/i.test(s.replace(/espn\+|espn\s+plus/gi, ''));
+    if (hasAbc || linearEspn) {
+      const ch = hasAbc ? 'ABC' : (s.includes('espn2') ? 'ESPN2' : 'ESPN');
+      const viaTv = tvProviderWatchInfo(ch);
+      if (viaTv) return viaTv;
+    }
+    const lbl = (hasEspnPlus && !hasAbc && !linearEspn) ? 'ESPN+' : (hasAbc ? 'ABC / ESPN' : 'ESPN');
     return { label: lbl, url: toAndroidIntent('https://www.espn.com/watch/', 'com.espn.score_center'), isApp: IS_ANDROID };
   }
   if (s.includes('fox') || s.includes('fs1')) {
+    const ch = s.includes('fs1') ? 'FS1' : 'FOX';
+    const viaTv = tvProviderWatchInfo(ch);
+    if (viaTv) return viaTv;
     return { label: s.includes('fs1') ? 'FS1' : 'FOX Sports', url: toAndroidIntent('https://www.foxsports.com/live', 'com.foxsports.android'), isApp: IS_ANDROID };
   }
   if (s.includes('nfl net') || s.includes('nfl+')) {
+    if (s.includes('nfl net')) {
+      const viaTv = tvProviderWatchInfo('NFL Net');
+      if (viaTv) return viaTv;
+    }
     return { label: 'NFL App', url: toAndroidIntent('https://www.nfl.com/plus/games', 'com.gotv.nflgamecenter.us.lite'), isApp: IS_ANDROID };
   }
   if (s.includes('tnt') || s.includes('tbs') || s.includes('trutv') || /\bmax\b/.test(s)) {
+    if (s.includes('tnt') || s.includes('tbs') || s.includes('trutv')) {
+      const ch = s.includes('tnt') ? 'TNT' : (s.includes('tbs') ? 'TBS' : 'truTV');
+      const viaTv = tvProviderWatchInfo(ch);
+      if (viaTv) return viaTv;
+    }
     return { label: 'Max / TNT', url: 'https://play.max.com/sports', isApp: false };
   }
   if (s.includes('league pass') || s.includes('nba tv') || s.includes('nbatv') || s.includes('fanduel') || s.includes('fdsn') || s.includes('bally') || sport === 'nba') {
+    if (s.includes('nba tv') || s.includes('nbatv')) {
+      const viaTv = tvProviderWatchInfo('NBA TV');
+      if (viaTv) return viaTv;
+    }
     const lbl = s.includes('nba tv') || s.includes('nbatv') ? 'NBA TV' : 'NBA App';
     return { label: lbl, url: toAndroidIntent('https://www.nba.com/games', 'com.nbaimd.gametime.nba2011'), isApp: IS_ANDROID };
   }
@@ -336,6 +400,16 @@ window.setWatchRegion = (pref) => {
   const modal = document.getElementById('teamsModal');
   if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
   trackEvent('region_switch', { region: getEffectiveWatchRegion() });
+};
+
+window.setTvProvider = (pref) => {
+  const val = US_TV_PROVIDERS[pref] ? pref : 'none';
+  APP.tvProviderPref = val;
+  try { localStorage.setItem(TV_PROVIDER_KEY, val); } catch { /* ignore */ }
+  renderCurrent();
+  const modal = document.getElementById('teamsModal');
+  if (modal && !modal.classList.contains('hidden')) renderTeamsModal();
+  trackEvent('tv_provider_switch', { appLabel: val });
 };
 
 window.toggleWatchRegionQuick = () => {
@@ -2895,6 +2969,21 @@ function renderTeamsModal() {
   const detectedReg = detectViewerRegion();
   const detectedName = (REGION_META[detectedReg] || REGION_META.US).name;
   const regPref = APP.watchRegionPref;
+  const effReg = getEffectiveWatchRegion();
+  const tvPref = APP.tvProviderPref || 'none';
+  const tvProviderRowHtml = effReg === 'US' ? `
+      <div class="picker-region-row">
+        <div class="picker-region-meta">
+          <span class="picker-region-title">US TV Provider</span>
+          <span class="picker-region-hint">Routes USA, NBC, FOX, CBS, ESPN &amp; TNT · Peacock &amp; Prime stay native</span>
+        </div>
+        <div class="seg-bar" role="group" aria-label="US TV Provider">
+          <button class="seg-btn ${tvPref === 'none' ? 'active' : ''}" onclick="setTvProvider('none')">Network Apps</button>
+          <button class="seg-btn ${tvPref === 'yttv' ? 'active' : ''}" onclick="setTvProvider('yttv')">YouTube TV</button>
+          <button class="seg-btn ${tvPref === 'hulu' ? 'active' : ''}" onclick="setTvProvider('hulu')">Hulu Live</button>
+          <button class="seg-btn ${tvPref === 'fubo' ? 'active' : ''}" onclick="setTvProvider('fubo')">Fubo</button>
+        </div>
+      </div>` : '';
 
   body.innerHTML = `
     <div>
@@ -2909,7 +2998,7 @@ function renderTeamsModal() {
           <button class="seg-btn ${regPref === 'CA' ? 'active' : ''}" onclick="setWatchRegion('CA')">🇨🇦 Canada</button>
           <button class="seg-btn ${regPref === 'IN' ? 'active' : ''}" onclick="setWatchRegion('IN')">🇮🇳 India</button>
         </div>
-      </div>
+      </div>${tvProviderRowHtml}
 
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
         <div class="dim" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.06em;">Your Teams (${draft.length} / 12 max)</div>
